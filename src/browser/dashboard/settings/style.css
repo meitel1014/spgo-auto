@@ -1,0 +1,79 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: 12em 1fr;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.form input[type='number'],
+.form input[type='text'],
+.form input[type='url'] {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  width: 100%;
+}
+
+.form input[type='number'] {
+  width: 8em;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.choices {
+  display: flex;
+  gap: 16px;
+}
+
+.error {
+  color: var(--accent-danger);
+}
+
+.warning {
+  color: #fbbf24;
+}
+
+.ok {
+  color: #4ade80;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+th {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+td select {
+  width: 100%;
+  min-width: 12em;
+}
