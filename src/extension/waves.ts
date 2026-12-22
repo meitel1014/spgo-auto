@@ -90,13 +90,13 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
         break;
       }
       case 'addWave': {
-        const [empty] = pruneWaves([{ name: `wave ${plan.waves.length + 1}`, assignments: {} }], blocks, tableCount);
+        const [empty] = pruneWaves([{ name: `WAVE ${plan.waves.length + 1}`, assignments: {} }], blocks, tableCount);
         wavePlan.value = { ...plan, waves: [...plan.waves, empty] };
         break;
       }
       case 'removeWave': {
         if (!plan.waves[command.wave]) {
-          fail('wave が見つかりません');
+          fail('WAVE が見つかりません');
           return;
         }
         const reflected = Object.fromEntries(
@@ -115,7 +115,7 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
         const wave = plan.waves[command.wave];
         const tables = command.tables.filter((table) => table <= tableCount);
         if (!wave || tables.length === 0) {
-          fail('反映する wave か卓が見つかりません');
+          fail('反映する WAVE か卓が見つかりません');
           return;
         }
         for (const table of tables) {

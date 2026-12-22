@@ -62,7 +62,7 @@ function MatchSettings({ settings }: { settings: Settings }) {
         </select>
       </div>
       <p className="muted" style={{ marginTop: 8 }}>
-        消化順は、次に wave を反映したりブロックを切り替えたりした卓から使われます。
+        消化順は、次に WAVE を反映したりブロックを切り替えたりした卓から使われます。
       </p>
       <div className="row">
         <button disabled={!dirty || busy} onClick={() => void run(() => nodecg.sendMessage('updateSettings', draft).then(() => setDraft({})))}>

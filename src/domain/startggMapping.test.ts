@@ -84,7 +84,7 @@ describe('mapGroup', () => {
     expect(mapGroup(group({ seeds: withEmpty })).block.teamIds).toEqual(['101', '102', '103', '104']);
   });
 
-  it('start.gg の wave を引き継ぐ', () => {
+  it('start.gg の WAVE を引き継ぐ', () => {
     expect(mapGroup(group({ wave: { identifier: 'B' } })).block.wave).toBe('B');
   });
 });

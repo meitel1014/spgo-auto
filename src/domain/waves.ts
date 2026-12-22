@@ -20,11 +20,11 @@ export function buildDefaultWaves(blocks: Block[], tableCount: number): Wave[] {
     for (const block of blocks) {
       groups.set(block.wave!, [...(groups.get(block.wave!) ?? []), block]);
     }
-    return [...groups].map(([identifier, members]) => waveOf(`wave ${identifier}`, members, tableCount));
+    return [...groups].map(([identifier, members]) => waveOf(`WAVE ${identifier}`, members, tableCount));
   }
   const waves: Wave[] = [];
   for (let start = 0; start < blocks.length; start += tableCount) {
-    waves.push(waveOf(`wave ${waves.length + 1}`, blocks.slice(start, start + tableCount), tableCount));
+    waves.push(waveOf(`WAVE ${waves.length + 1}`, blocks.slice(start, start + tableCount), tableCount));
   }
   return waves;
 }

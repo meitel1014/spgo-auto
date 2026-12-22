@@ -94,26 +94,26 @@ function WaveSection(props: {
 
   return (
     <section className="section">
-      <h2>wave と卓の割り当て</h2>
+      <h2>WAVE と卓の割り当て</h2>
       <div className="row wave-tabs" role="tablist">
         {plan.waves.map((w, index) => (
           <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => select(index)}>
             {w.name}
           </button>
         ))}
-        <button onClick={() => void send({ type: 'addWave' })}>wave を追加</button>
+        <button onClick={() => void send({ type: 'addWave' })}>WAVE を追加</button>
         {wave && (
           <button
             onClick={() => {
               if (window.confirm(`${wave.name} を削除しますか?`)) void send({ type: 'removeWave', wave: waveIndex });
             }}
           >
-            この wave を削除
+            この WAVE を削除
           </button>
         )}
         <button
           onClick={() => {
-            if (window.confirm('すべての wave の割り当てを初期状態に戻しますか?')) void send({ type: 'resetPlan' });
+            if (window.confirm('すべての WAVE の割り当てを初期状態に戻しますか?')) void send({ type: 'resetPlan' });
           }}
         >
           割り当てを初期化
@@ -122,7 +122,7 @@ function WaveSection(props: {
       {error && <p className="error">{error}</p>}
 
       {!wave ? (
-        <p className="muted">wave がありません。start.gg から取得すると、ブロックを卓数ずつ区切って作ります</p>
+        <p className="muted">WAVE がありません。start.gg から取得すると、ブロックを卓数ずつ区切って作ります</p>
       ) : (
         <>
           <table>
@@ -161,7 +161,7 @@ function WaveSection(props: {
             </tbody>
           </table>
           {leftover.length > 0 && (
-            <p className="muted">どの wave にも割り当てていないブロック: {leftover.map((b) => b.name).join('、')}</p>
+            <p className="muted">どの WAVE にも割り当てていないブロック: {leftover.map((b) => b.name).join('、')}</p>
           )}
 
           {confirming === null ? (
@@ -238,7 +238,7 @@ function TableList(props: { tableNumbers: number[]; tournament: Tournament; plan
           <tr>
             <th className="number">卓</th>
             <th>グラフィック</th>
-            <th>wave</th>
+            <th>WAVE</th>
             <th>ブロック</th>
             <th>カード</th>
             <th className="number">スコア</th>

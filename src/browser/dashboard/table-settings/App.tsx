@@ -14,7 +14,7 @@ const SOURCE_LABEL: Record<LogSource, string> = {
   dashboard: '管理画面',
   detection: '検出',
   auto: '自動',
-  wave: 'wave',
+  wave: 'WAVE',
 };
 
 function teamName(tournament: Tournament, teamId: string): string {

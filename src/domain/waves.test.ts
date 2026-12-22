@@ -18,16 +18,16 @@ function blocks(count: number, wave: (index: number) => string | null = () => nu
 }
 
 describe('buildDefaultWaves', () => {
-  it('start.gg に wave がなければ、並び順に卓数ずつ区切って卓 1 から割り当てる', () => {
+  it('start.gg に WAVE がなければ、並び順に卓数ずつ区切って卓 1 から割り当てる', () => {
     const waves = buildDefaultWaves(blocks(5), 2);
-    expect(waves.map((w) => w.name)).toEqual(['wave 1', 'wave 2', 'wave 3']);
+    expect(waves.map((w) => w.name)).toEqual(['WAVE 1', 'WAVE 2', 'WAVE 3']);
     expect(waves[0].assignments).toEqual({ '1': 'b1', '2': 'b2' });
     expect(waves[2].assignments).toEqual({ '1': 'b5', '2': null });
   });
 
-  it('start.gg に wave があれば、それで区切る', () => {
+  it('start.gg に WAVE があれば、それで区切る', () => {
     const waves = buildDefaultWaves(blocks(4, (i) => (i < 3 ? 'A' : 'B')), 2);
-    expect(waves.map((w) => w.name)).toEqual(['wave A', 'wave B']);
+    expect(waves.map((w) => w.name)).toEqual(['WAVE A', 'WAVE B']);
     expect(waves[0].assignments).toEqual({ '1': 'b1', '2': 'b2' });
     expect(waves[1].assignments).toEqual({ '1': 'b4', '2': null });
   });
@@ -38,13 +38,13 @@ describe('buildDefaultWaves', () => {
     expect(unassignedBlocks(waves, all).map((b) => b.id)).toEqual(['b3', 'b4']);
   });
 
-  it('ブロックがなければ wave を作らない', () => {
+  it('ブロックがなければ WAVE を作らない', () => {
     expect(buildDefaultWaves([], 16)).toEqual([]);
   });
 });
 
 describe('割り当ての編集', () => {
-  it('同じ wave で別の卓に割り当て済みのブロックを選ぶと、元の卓から外す', () => {
+  it('同じ WAVE で別の卓に割り当て済みのブロックを選ぶと、元の卓から外す', () => {
     const waves = setAssignment(buildDefaultWaves(blocks(4), 2), 0, 2, 'b1');
     expect(waves[0].assignments).toEqual({ '1': null, '2': 'b1' });
     expect(waves[1].assignments).toEqual({ '1': 'b3', '2': 'b4' });
@@ -60,14 +60,14 @@ describe('割り当ての編集', () => {
     expect(waves[0].assignments).toEqual({ '1': null, '2': 'b2', '3': null });
   });
 
-  it('反映済みの wave で割り当てが変わった卓は、未反映に戻す', () => {
+  it('反映済みの WAVE で割り当てが変わった卓は、未反映に戻す', () => {
     const before = buildDefaultWaves(blocks(6), 3);
     const after = setAssignment(before, 0, 2, 'b1');
     const reflected = { '1': 0, '2': 0, '3': 0 };
     expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': null, '2': null, '3': 0 });
   });
 
-  it('別の wave を反映している卓は、割り当てが変わってもそのままにする', () => {
+  it('別の WAVE を反映している卓は、割り当てが変わってもそのままにする', () => {
     const before = buildDefaultWaves(blocks(6), 3);
     const after = setAssignment(before, 1, 1, null);
     const reflected = { '1': 0, '2': 1, '3': null };
@@ -102,7 +102,7 @@ describe('syncWaves', () => {
     ]);
   });
 
-  it('wave がまだなければ、初期値から作る', () => {
+  it('WAVE がまだなければ、初期値から作る', () => {
     expect(syncWaves([], blocks(2), 2).waves).toHaveLength(1);
   });
 });
