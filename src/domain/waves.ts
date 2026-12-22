@@ -45,6 +45,16 @@ export function pruneWaves(waves: Wave[], blocks: Block[], tableCount: number): 
   });
 }
 
+export function syncWaves(
+  waves: Wave[],
+  blocks: Block[],
+  tableCount: number,
+): { waves: Wave[]; rebuilt: boolean } {
+  const pruned = pruneWaves(waves, blocks, tableCount);
+  if (hasAssignments(pruned)) return { waves: pruned, rebuilt: false };
+  return { waves: buildDefaultWaves(blocks, tableCount), rebuilt: true };
+}
+
 export function setAssignment(waves: Wave[], waveIndex: number, table: number, blockId: string | null): Wave[] {
   return waves.map((wave, index) => {
     if (index !== waveIndex) return wave;

@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Block } from '../schemas';
 import { applyCommand, assignBlock, emptyTable } from './tableState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
-import { buildDefaultWaves, hasAssignments, isInProgress, pruneWaves, setAssignment, unassignedBlocks } from './waves';
+import {
+  buildDefaultWaves,
+  hasAssignments,
+  isInProgress,
+  pruneWaves,
+  setAssignment,
+  syncWaves,
+  unassignedBlocks,
+} from './waves';
 
 function blocks(count: number, wave: (index: number) => string | null = () => null): Block[] {
   return Array.from({ length: count }, (_, i) => ({ ...makeBlock(`b${i + 1}`, 4), wave: wave(i) }));
@@ -58,6 +66,29 @@ describe('hasAssignments', () => {
     expect(hasAssignments(buildDefaultWaves(all, 2))).toBe(true);
     expect(hasAssignments(pruneWaves(buildDefaultWaves(all, 2), [], 2))).toBe(false);
     expect(hasAssignments([])).toBe(false);
+  });
+});
+
+describe('syncWaves', () => {
+  it('取得し直しても、編集した割り当てを残す', () => {
+    const all = blocks(4);
+    const edited = setAssignment(buildDefaultWaves(all, 2), 0, 1, null);
+    expect(syncWaves(edited, all, 2)).toEqual({ waves: edited, rebuilt: false });
+  });
+
+  it('別の大会に切り替わって割り当てが 1 つも残らなければ、初期値から作り直す', () => {
+    const previous = buildDefaultWaves(blocks(2), 2);
+    const next = blocks(4).map((block) => ({ ...block, id: `new-${block.id}` }));
+    const synced = syncWaves(previous, next, 2);
+    expect(synced.rebuilt).toBe(true);
+    expect(synced.waves.map((w) => w.assignments)).toEqual([
+      { '1': 'new-b1', '2': 'new-b2' },
+      { '1': 'new-b3', '2': 'new-b4' },
+    ]);
+  });
+
+  it('wave がまだなければ、初期値から作る', () => {
+    expect(syncWaves([], blocks(2), 2).waves).toHaveLength(1);
   });
 });
 
