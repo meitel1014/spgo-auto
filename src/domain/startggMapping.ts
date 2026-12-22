@@ -78,11 +78,17 @@ export function mapGroup(group: RawGroup): { block: Block; teams: Team[]; cardsF
   const seeded = group.seeds.nodes
     .filter((seed) => seed.entrant !== null && seed.groupSeedNum !== null)
     .sort((a, b) => a.groupSeedNum! - b.groupSeedNum!);
-  const teams: Team[] = seeded.map((seed) => ({
-    id: seed.entrant!.id,
-    name: seed.entrant!.name,
-    players: (seed.entrant!.participants ?? []).map((p) => p.gamerTag ?? ''),
-  }));
+  const teams: Team[] = seeded.map((seed) => {
+    const players = (seed.entrant!.participants ?? []).map((p) => p.gamerTag ?? '');
+    return {
+      id: seed.entrant!.id,
+      name: seed.entrant!.name,
+      players,
+      startggName: seed.entrant!.name,
+      startggPlayers: players,
+      match: 'none',
+    };
+  });
   const teamIds = teams.map((team) => team.id);
   const fromSets = cardsFromSets(group, teamIds);
   return {

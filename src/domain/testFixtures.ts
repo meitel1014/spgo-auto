@@ -11,7 +11,9 @@ export function makeTournament(blocks: Block[]): Tournament {
   const teams: Record<string, Team> = {};
   for (const block of blocks) {
     for (const teamId of block.teamIds) {
-      teams[teamId] = { id: teamId, name: `チーム${teamId}`, players: [1, 2, 3, 4].map((n) => `${teamId}の選手${n}`) };
+      const name = `チーム${teamId}`;
+      const players = [1, 2, 3, 4].map((n) => `${teamId}の選手${n}`);
+      teams[teamId] = { id: teamId, name, players, startggName: name, startggPlayers: players, match: 'none' };
     }
   }
   return { teams, blocks, fetchedAt: null };

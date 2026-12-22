@@ -12,7 +12,9 @@ export type TableView = {
 };
 
 function teamOf(tournament: Tournament, teamId: string): Team {
-  return tournament.teams[teamId] ?? { id: teamId, name: '', players: [] };
+  return (
+    tournament.teams[teamId] ?? { id: teamId, name: '', players: [], startggName: '', startggPlayers: [], match: 'none' }
+  );
 }
 
 export function resolveTableView(

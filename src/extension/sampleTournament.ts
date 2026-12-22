@@ -11,11 +11,9 @@ export function buildSampleTournament(): Tournament {
     const teamIds = Array.from({ length: size }, (_, seedIndex) => {
       const teamId = `${id}-${seedIndex + 1}`;
       const label = `${name}-${seedIndex + 1}`;
-      teams[teamId] = {
-        id: teamId,
-        name: blockIndex === 1 && seedIndex === 0 ? `とても長い名前のサンプルチーム${label}` : `サンプル${label}`,
-        players: [1, 2, 3, 4].map((n) => `選手${label}-${n}`),
-      };
+      const teamName = blockIndex === 1 && seedIndex === 0 ? `とても長い名前のサンプルチーム${label}` : `サンプル${label}`;
+      const players = [1, 2, 3, 4].map((n) => `選手${label}-${n}`);
+      teams[teamId] = { id: teamId, name: teamName, players, startggName: teamName, startggPlayers: players, match: 'none' };
       return teamId;
     });
     return { id, name, wave: null, teamIds, cards: buildRoundRobinCards(id, teamIds) };

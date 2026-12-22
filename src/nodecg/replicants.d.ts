@@ -1,4 +1,4 @@
-import type { GraphicStatus, Settings, TableLogs, Tables, Tournament, WavePlan } from '../schemas';
+import type { GraphicStatus, Settings, SheetData, TableLogs, Tables, Tournament, WavePlan } from '../schemas';
 
 export type ReplicantMap = {
   tournament: Tournament;
@@ -7,4 +7,5 @@ export type ReplicantMap = {
   tableLogs: TableLogs;
   wavePlan: WavePlan;
   graphicStatus: GraphicStatus;
+  sheetData: SheetData;
 };
