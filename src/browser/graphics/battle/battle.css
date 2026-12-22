@@ -1,0 +1,85 @@
+.battle-container {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 800;
+  color: #101010;
+}
+
+.battle-match-stage {
+  position: absolute;
+  top: 62px;
+  left: 135px;
+  width: 250px;
+  height: 50px;
+  transform: translateY(-50%);
+  line-height: 50px;
+  font-size: 40px;
+}
+
+.battle-team-names {
+  position: absolute;
+  top: 115px;
+  left: 55px;
+  height: 140px;
+}
+
+.battle-team-name-wrapper {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  width: 280px;
+  height: 71px;
+  font-size: 36px;
+  line-height: 1;
+}
+
+.battle-team-name-wrapper.team-alpha {
+  top: 0;
+}
+
+.battle-team-name-wrapper.team-bravo {
+  top: 78px;
+}
+
+.battle-team-name {
+  width: 100%;
+}
+
+.battle-win-count {
+  position: absolute;
+  left: 256px;
+  top: 40%;
+  transform: translateY(-50%);
+  margin-left: 24px;
+  width: 1.2em;
+  text-align: center;
+  font-weight: 900;
+  font-size: 60px;
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-alpha-players,
+.battle-bravo-players {
+  position: absolute;
+  bottom: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 23px;
+}
+
+.battle-alpha-players {
+  left: 40px;
+  align-items: flex-start;
+}
+
+.battle-bravo-players {
+  right: 40px;
+  align-items: flex-end;
+}
+
+.battle-player {
+  font-size: 30px;
+  line-height: 1.2;
+}
