@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
+import { graphicUrl } from '@/browser/utils/graphicUrl';
 import { tableParam } from '@/browser/utils/tableParam';
 import type { Side, TableCommand, TableCommandMessage } from '@/domain/commands';
 import { winTargetOf } from '@/domain/tableState';
@@ -92,6 +93,34 @@ function Logs({ entries }: { entries: LogEntry[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function GraphicUrl({ table }: { table: number }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const url = graphicUrl(table);
+
+  const copy = async () => {
+    inputRef.current?.select();
+    if (navigator.clipboard) await navigator.clipboard.writeText(url);
+    else document.execCommand('copy');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <section className="section">
+      <h2>OBS に載せるグラフィックの URL</h2>
+      <div className="url-row">
+        <input ref={inputRef} type="text" readOnly value={url} onFocus={(e) => e.target.select()} />
+        <button onClick={() => void copy()}>{copied ? 'コピーしました' : 'コピー'}</button>
+      </div>
+      <p className="muted">
+        幅 1920、高さ 1080 のブラウザーソースに設定します。
+        {window.token && ' ログイン用のキーを含むので、配信画面や公開の場所に映さないでください。'}
+      </p>
+    </section>
   );
 }
 
@@ -205,6 +234,8 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
           </button>
         </div>
       </section>
+
+      <GraphicUrl table={table} />
 
       <section className="section">
         <h2>履歴</h2>

@@ -5,6 +5,9 @@ import type { BundleName } from '../../bundleName';
 import type { BundleConfig } from '../schemas';
 
 declare global {
+  interface Window {
+    token?: string;
+  }
   const nodecg: CreateNodecgInstance<BundleName, BundleConfig, ReplicantMap, MessageMap>;
 }
 
