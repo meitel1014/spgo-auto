@@ -47,6 +47,6 @@ child.on('exit', (code) => {
   restore();
   process.exit(code ?? 1);
 });
-for (const signal of ['SIGINT', 'SIGTERM']) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => child.kill(signal));
 }
