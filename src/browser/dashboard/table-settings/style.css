@@ -1,0 +1,125 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 960px;
+}
+
+.table-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.table-tabs button[aria-selected='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.table-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.error {
+  color: var(--accent-danger);
+  min-height: 1.5em;
+}
+
+.side-row {
+  display: grid;
+  grid-template-columns: 6em 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.side-label {
+  font-weight: 700;
+}
+
+.side-label.alpha {
+  color: var(--accent-alpha);
+}
+
+.side-label.bravo {
+  color: var(--accent-bravo);
+}
+
+.team-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.players {
+  font-size: 13px;
+}
+
+.wins {
+  font-size: 32px;
+  font-weight: 900;
+  width: 1.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.countdown {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-list button {
+  display: grid;
+  grid-template-columns: 5em 4em 1fr 3em;
+  gap: 8px;
+  text-align: left;
+}
+
+.card-list button[aria-current='true'] {
+  border-color: var(--accent);
+  background: #1e3a5f;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.inline-form select {
+  min-width: 10em;
+  max-width: 100%;
+}
+
+.logs {
+  list-style: none;
+  font-size: 13px;
+  max-height: 14em;
+  overflow-y: auto;
+}
+
+.logs li {
+  display: grid;
+  grid-template-columns: 5em 6em 1fr;
+  gap: 8px;
+  padding: 2px 0;
+}
