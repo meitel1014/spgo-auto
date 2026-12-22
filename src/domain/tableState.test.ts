@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TableState } from '../schemas';
 import type { TableCommand } from './commands';
-import { applyCommand, assignBlock, emptyTable, tick, type CommandContext } from './tableState';
+import { applyCommand, applyDetection, assignBlock, emptyTable, tick, type CommandContext } from './tableState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import { resolveTableView } from './view';
 
@@ -167,5 +167,65 @@ describe('カードの変更', () => {
     expect(table.advanceAt).not.toBeNull();
     table = run(table, { type: 'selectCard', cardKey: 'b:C' });
     expect(table.advanceAt).toBeNull();
+  });
+});
+
+describe('勝敗の検出', () => {
+  const at = (seconds: number) => context({ now: 1_000_000 + seconds * 1000 });
+
+  function detect(table: TableState, side: 'alpha' | 'bravo', seconds: number): TableState {
+    const result = applyDetection(table, side, at(seconds));
+    if (!result.accepted) throw new Error(result.message);
+    return result.table;
+  }
+
+  it('検出した側のチームに 1 勝を加える', () => {
+    const table = detect(assigned(), 'bravo', 0);
+    expect(score(table)).toEqual([0, 1]);
+    expect(table.lastDetectionAt).toBe(1_000_000);
+  });
+
+  it('直前に反映した検出から無視秒数以内の検出は無視する', () => {
+    const table = detect(assigned(), 'alpha', 0);
+    const duplicate = applyDetection(table, 'alpha', at(119));
+    expect(duplicate).toMatchObject({ accepted: false, reason: 'cooldown' });
+    expect(score(detect(table, 'bravo', 120))).toEqual([1, 1]);
+  });
+
+  it('無視された検出は、無視秒数の起点にならない', () => {
+    let table = detect(assigned(), 'alpha', 0);
+    expect(applyDetection(table, 'alpha', at(100)).accepted).toBe(false);
+    table = detect(table, 'alpha', 120);
+    expect(score(table)).toEqual([2, 0]);
+  });
+
+  it('手動の加算は、無視秒数の起点にならない', () => {
+    const table = run(assigned(), alphaWin);
+    expect(score(detect(table, 'alpha', 1))).toEqual([2, 0]);
+  });
+
+  it('カードがない卓への検出は無視する', () => {
+    expect(applyDetection(emptyTable(), 'alpha', at(0))).toMatchObject({ accepted: false, reason: 'no_card' });
+  });
+
+  it('決着済みのカードへの検出は無視する', () => {
+    const table = detect(detect(assigned(), 'alpha', 0), 'alpha', 120);
+    expect(table.advanceAt).toBe(1_000_000 + 120_000 + 60_000);
+    expect(applyDetection(table, 'bravo', at(300))).toMatchObject({ accepted: false, reason: 'decided' });
+  });
+
+  it('次のカードへ進んだ直後に届いた再検出は、無視秒数で防ぐ', () => {
+    let table = detect(detect(assigned(), 'alpha', 0), 'alpha', 130);
+    table = tick(table, 1_000_000 + 190_000)!;
+    expect(table.current).toBe('b:C');
+    expect(applyDetection(table, 'alpha', at(195))).toMatchObject({ accepted: false, reason: 'cooldown' });
+    expect(score(table)).toEqual([0, 0]);
+  });
+
+  it('入れ替え後は、検出した側にいるチームに加える', () => {
+    let table = run(assigned(), { type: 'swap' });
+    table = detect(table, 'alpha', 0);
+    expect(names(table)).toEqual(['b-2', 'b-1']);
+    expect(score(table)).toEqual([1, 0]);
   });
 });

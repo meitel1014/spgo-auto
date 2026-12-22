@@ -8,6 +8,8 @@ export type CommandContext = {
   now: number;
 };
 
+const SIDE_LABEL: Record<Side, string> = { alpha: 'アルファ', bravo: 'ブラボー' };
+
 export type CommandResult = { ok: true; table: TableState; message: string } | { ok: false; error: string };
 
 export function emptyTable(): TableState {
@@ -84,6 +86,35 @@ export function addWin(table: TableState, side: Side, delta: 1 | -1, ctx: Comman
   return withCurrentCard(table, { ...card, wins }, ctx);
 }
 
+export type IgnoreReason = 'no_card' | 'decided' | 'cooldown';
+
+export type DetectionResult =
+  | { accepted: true; table: TableState; message: string }
+  | { accepted: false; reason: IgnoreReason; message: string };
+
+export function applyDetection(table: TableState, side: Side, ctx: CommandContext): DetectionResult {
+  const ignored = (reason: IgnoreReason, detail: string): DetectionResult => ({
+    accepted: false,
+    reason,
+    message: `${SIDE_LABEL[side]}勝ちの検出を無視(${detail})`,
+  });
+  const card = currentCard(table);
+  if (!card) return ignored('no_card', 'カードが設定されていない');
+  if (isDecided(card, winTargetOf(ctx.settings))) return ignored('decided', 'すでに決着している');
+  const ignoreMs = ctx.settings.ignoreSeconds * 1000;
+  if (table.lastDetectionAt !== null && ctx.now - table.lastDetectionAt < ignoreMs) {
+    return ignored('cooldown', `直前の検出から ${ctx.settings.ignoreSeconds} 秒以内`);
+  }
+  const next = addWin(table, side, 1, ctx);
+  if (!next) return ignored('decided', 'すでに決着している');
+  const decided = next.advanceAt !== null ? '、決着' : '';
+  return {
+    accepted: true,
+    table: { ...next, lastDetectionAt: ctx.now },
+    message: `${SIDE_LABEL[side]}勝ちを検出(${scoreText(currentCard(next)!)}${decided})`,
+  };
+}
+
 export function tick(table: TableState, now: number): TableState | null {
   if (table.advanceAt === null || now < table.advanceAt) return null;
   return step(table, 'next');
@@ -106,8 +137,6 @@ export function describeCard(table: TableState, tournament: Tournament): string 
   const bravo = teamName(tournament, card.teamIds[teamIndexOf(card, 'bravo')]);
   return `${alpha} 対 ${bravo}`;
 }
-
-const SIDE_LABEL: Record<Side, string> = { alpha: 'アルファ', bravo: 'ブラボー' };
 
 export function applyCommand(table: TableState, command: TableCommand, ctx: CommandContext): CommandResult {
   const { tournament, settings } = ctx;
