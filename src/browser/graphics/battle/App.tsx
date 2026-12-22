@@ -1,9 +1,12 @@
+import { useEffect } from 'react';
 import { FitText } from '@/browser/components/FitText';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { tableParam } from '@/browser/utils/tableParam';
 import { winTargetOf } from '@/domain/tableState';
 import { resolveTableView, type SideView } from '@/domain/view';
 import { DEFAULT_SETTINGS } from '@/schemas';
+
+const HEARTBEAT_INTERVAL_MS = 5000;
 
 function TeamName({ side, view }: { side: 'alpha' | 'bravo'; view: SideView }) {
   return (
@@ -31,6 +34,14 @@ export function App() {
   const tables = useReplicant('tables');
   const tournament = useReplicant('tournament');
   const settings = useReplicant('settings');
+
+  useEffect(() => {
+    if (!table) return;
+    const beat = () => void nodecg.sendMessage('graphicHeartbeat', { table });
+    beat();
+    const id = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [table]);
   const view = table
     ? resolveTableView(tables?.[String(table)], tournament, winTargetOf(settings ?? DEFAULT_SETTINGS))
     : null;

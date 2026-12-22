@@ -18,6 +18,12 @@
     "compatibleRange": "^2.0.0",
     "dashboardPanels": [
       {
+        "name": "central",
+        "title": "中央管理",
+        "file": "central.html",
+        "fullbleed": true
+      },
+      {
         "name": "table-settings",
         "title": "各卓設定",
         "file": "table-settings.html",

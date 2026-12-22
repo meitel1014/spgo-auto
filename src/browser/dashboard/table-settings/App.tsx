@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { tableParam } from '@/browser/utils/tableParam';
 import type { Side, TableCommand, TableCommandMessage } from '@/domain/commands';
@@ -14,16 +15,6 @@ const SOURCE_LABEL: Record<LogSource, string> = {
   auto: '自動',
   wave: 'wave',
 };
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [active]);
-  return now;
-}
 
 function teamName(tournament: Tournament, teamId: string): string {
   return tournament.teams[teamId]?.name || teamId;
