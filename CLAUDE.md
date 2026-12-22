@@ -19,7 +19,7 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 - Station の状態を変えるのはサーバーだけ。ブラウザーは `stationCommand` メッセージを送り、拡張が `src/domain/stationState.ts` の `applyCommand` に通して結果を保存する。
 - `src/domain/` は NodeCG にも時計にも依存しない純粋な関数で、Vitest の対象。振る舞いを変えるときは、先にここのテストを書く。
 - 勝利数はカードのチーム順で持つ。アルファ・ブラボーの入れ替えは `swapped` フラグで表し、勝利数の配列は動かさない。
-- 表示するチーム名と選手名は、`applySheet` が start.gg の値(`startggName`、`startggPlayers`)とシートから毎回作り直す。表示を変えるときは、対応づけの規則(`matchTeams`)か「設定」の手動指定を変える。
+- 表示するチーム名と選手名は、`applySheet` が start.gg の値(`startggName`、`startggPlayers`)とシートから毎回作り直し、その上に `applyTeamEdits` が手動の修正(`teamEdits`)を重ねる。表示を変えるときは、対応づけの規則(`matchTeams`)、「設定」の手動指定、手動の修正のどれかを変える。
 - OBS の検出は `POST /api/stations/<Station 番号>/result` で受ける。Station ごとのトークン(`X-Station-Token` ヘッダー)で認証し、トークンはサーバーが起動時に `data/station-tokens.json` へ生成する。`pnpm simulate` がこのエンドポイントに模擬送信する。
 
 ## NodeCG の落とし穴
