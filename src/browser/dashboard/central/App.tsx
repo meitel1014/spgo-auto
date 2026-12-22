@@ -68,8 +68,8 @@ function WaveSection(props: {
 }) {
   const { stationNumbers, tournament, plan, stations, winTarget } = props;
   const [selected, setSelected] = useState(0);
-  const [confirming, setConfirming] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState('');
+  const [started, setStarted] = useState('');
 
   const waveIndex = Math.min(selected, Math.max(plan.waves.length - 1, 0));
   const wave = plan.waves[waveIndex];
@@ -77,28 +77,27 @@ function WaveSection(props: {
 
   const send = (command: WaveCommand) => {
     setError('');
+    setStarted('');
     return nodecg.sendMessage('waveCommand', command).catch((e: unknown) => setError(errorText(e)));
   };
 
-  const select = (index: number) => {
-    setSelected(index);
-    setConfirming(null);
+  const start = () => {
+    const busy = stationNumbers.filter((n) => isInProgress(stations[String(n)], winTarget));
+    const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${waveName(wave)} を開始すると、すべての Station が割り当てたブロックの最初のカードに切り替わります。開始しますか?`;
+    if (busy.length > 0 && !window.confirm(warning)) return;
+    const name = waveName(wave);
+    void nodecg
+      .sendMessage('waveCommand', { type: 'reflect', wave: waveIndex, stations: stationNumbers })
+      .then(() => setStarted(`${name} を開始しました`))
+      .catch((e: unknown) => setError(errorText(e)));
   };
-
-  const openConfirm = () => {
-    setConfirming(
-      Object.fromEntries(stationNumbers.map((n) => [String(n), plan.reflected[String(n)] !== waveIndex])),
-    );
-  };
-
-  const checkedStations = confirming ? stationNumbers.filter((n) => confirming[String(n)]) : [];
 
   return (
     <section className="section">
       <h2>WAVE と Station の割り当て</h2>
       <div className="row wave-tabs" role="tablist">
         {plan.waves.map((w, index) => (
-          <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => select(index)}>
+          <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => setSelected(index)}>
             {waveName(w)}
           </button>
         ))}
@@ -165,60 +164,10 @@ function WaveSection(props: {
             <p className="muted">どの WAVE にも割り当てていないブロック: {leftover.map((b) => b.name).join('、')}</p>
           )}
 
-          {confirming === null ? (
-            <div className="row" style={{ marginTop: 12 }}>
-              <button onClick={openConfirm}>{waveName(wave)} の反映を確認する</button>
-            </div>
-          ) : (
-            <div className="confirm">
-              <strong>{waveName(wave)} を反映する Station</strong>
-              <table>
-                <thead>
-                  <tr>
-                    <th>反映</th>
-                    <th className="number">Station</th>
-                    <th>いまの表示</th>
-                    <th>反映後</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stationNumbers.map((n) => {
-                    const key = String(n);
-                    const view = resolveStationView(stations[key], tournament, winTarget);
-                    const next = tournament.blocks.find((b) => b.id === wave.assignments[key]);
-                    return (
-                      <tr key={n}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={confirming[key] ?? false}
-                            onChange={(e) => setConfirming({ ...confirming, [key]: e.target.checked })}
-                          />
-                        </td>
-                        <td className="number">{n}</td>
-                        <td>
-                          {view ? `${view.alpha.team.name} ${view.alpha.wins}-${view.bravo.wins} ${view.bravo.team.name}` : 'カードなし'}
-                          {isInProgress(stations[key], winTarget) && <span className="warning"> 進行中</span>}
-                        </td>
-                        <td>{next ? `ブロック ${next.name}` : '割り当てなし(空表示)'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className="row" style={{ marginTop: 12 }}>
-                <button
-                  disabled={checkedStations.length === 0}
-                  onClick={() =>
-                    void send({ type: 'reflect', wave: waveIndex, stations: checkedStations }).then(() => setConfirming(null))
-                  }
-                >
-                  チェックした {checkedStations.length} Station に反映する
-                </button>
-                <button onClick={() => setConfirming(null)}>やめる</button>
-              </div>
-            </div>
-          )}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button onClick={start}>{waveName(wave)} を開始</button>
+            {started && <span className="ok">{started}</span>}
+          </div>
         </>
       )}
     </section>
