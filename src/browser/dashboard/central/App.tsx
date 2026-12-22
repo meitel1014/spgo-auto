@@ -18,47 +18,6 @@ function blockLabel(tournament: Tournament, block: Block): string {
   return `ブロック ${block.name}(${names})`;
 }
 
-function FetchSection({ enabled, tournament }: { enabled: boolean; tournament: Tournament }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-
-  const fetchNow = () => {
-    setBusy(true);
-    setMessage('');
-    setError('');
-    nodecg
-      .sendMessage('fetchTournament')
-      .then((summary) => {
-        const fallback =
-          summary.fallbackBlocks > 0
-            ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました`
-            : '';
-        setMessage(`${summary.blocks} ブロック、${summary.teams} チームを取得しました${fallback}`);
-      })
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setBusy(false));
-  };
-
-  return (
-    <section className="section">
-      <h2>start.gg</h2>
-      <div className="row">
-        <button onClick={fetchNow} disabled={!enabled || busy}>
-          {busy ? '取得中' : 'start.gg から取得'}
-        </button>
-        <span className="muted">
-          {tournament.blocks.length} ブロック、{Object.keys(tournament.teams).length} チーム
-          {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} 取得)` : ''}
-        </span>
-      </div>
-      {!enabled && <p className="muted">「設定」で start.gg の URL を指定すると取得できます</p>}
-      {message && <p className="ok">{message}</p>}
-      {error && <p className="error">{error}</p>}
-    </section>
-  );
-}
-
 function WaveSection(props: {
   stationNumbers: number[];
   tournament: Tournament;
@@ -122,7 +81,7 @@ function WaveSection(props: {
       {error && <p className="error">{error}</p>}
 
       {!wave ? (
-        <p className="muted">WAVE がありません。start.gg から取得すると、ブロックを Station の数ずつ区切って作ります</p>
+        <p className="muted">WAVE がありません。「設定」で start.gg から取得すると、ブロックを配信 Station の数ずつ区切って作ります</p>
       ) : (
         <>
           <table>
@@ -248,7 +207,6 @@ export function App() {
 
   return (
     <div className="app">
-      <FetchSection enabled={Boolean(settings?.startggUrl)} tournament={tournament} />
       <WaveSection stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
       <StationList stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
     </div>

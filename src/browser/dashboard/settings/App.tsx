@@ -75,10 +75,29 @@ function MatchSettings({ settings }: { settings: Settings }) {
   );
 }
 
-function StartggSettings({ settings }: { settings: Settings }) {
+function StartggSettings({ settings, tournament }: { settings: Settings; tournament: Tournament }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [fetched, setFetched] = useState('');
   const { error, busy, run } = useSender();
   const value = draft ?? settings.startggUrl;
+
+  const save = () => {
+    setFetched('');
+    void run(() => nodecg.sendMessage('updateSettings', { startggUrl: value }).then(() => setDraft(null)));
+  };
+
+  const fetchNow = () => {
+    setFetched('');
+    void run(() =>
+      nodecg.sendMessage('fetchTournament').then((summary) => {
+        const fallback =
+          summary.fallbackBlocks > 0
+            ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました`
+            : '';
+        setFetched(`${summary.blocks} ブロック、${summary.teams} チームを取得しました${fallback}`);
+      }),
+    );
+  };
 
   return (
     <section className="section">
@@ -94,17 +113,24 @@ function StartggSettings({ settings }: { settings: Settings }) {
         />
       </div>
       <div className="row">
-        <button
-          disabled={draft === null || busy}
-          onClick={() => void run(() => nodecg.sendMessage('updateSettings', { startggUrl: value }).then(() => setDraft(null)))}
-        >
+        <button disabled={draft === null || busy} onClick={save}>
           保存
         </button>
-        {error && <span className="error">{error}</span>}
+        <button disabled={!settings.startggUrl || draft !== null || busy} onClick={fetchNow}>
+          start.gg から取得
+        </button>
+        {busy && <span className="muted">処理中</span>}
+        {draft !== null && <span className="warning">URL を保存してから取得してください</span>}
       </div>
+      {error && <p className="error">{error}</p>}
+      {fetched && <p className="ok">{fetched}</p>}
       <p className="muted">
-        大会かイベントのページの URL を貼ります。イベントが 1 つの大会は、大会のページの URL でも読めます。保存しただけでは読み込みません。「中央管理」の「start.gg
-        から取得」で読み込みます。
+        いまのデータ: {tournament.blocks.length} ブロック、{Object.keys(tournament.teams).length} チーム
+        {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} に取得)` : '(start.gg からは未取得)'}
+      </p>
+      <p className="muted">
+        大会かイベントのページの URL を貼ります。イベントが 1 つの大会は、大会のページの URL でも読めます。保存しただけでは読み込みません。「start.gg
+        から取得」を押すと、ブロックと対戦カードを読み込み、スプレッドシートも読み直します。
       </p>
     </section>
   );
@@ -250,7 +276,7 @@ export function App() {
   return (
     <div className="app">
       <MatchSettings settings={settings} />
-      <StartggSettings settings={settings} />
+      <StartggSettings settings={settings} tournament={tournament} />
       <SheetSettings settings={settings} sheetData={sheetData} />
       <TeamMatching tournament={tournament} sheetData={sheetData} />
     </div>
