@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { mapGroup, rawGroupSchema } from '../domain/startggMapping';
+import { selectEvent, type StartggTarget } from '../domain/startggUrl';
 import type { Block, Team, Tournament } from '../schemas';
 
 const ENDPOINT = 'https://api.start.gg/gql/alpha';
@@ -96,12 +97,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type FetchResult = { tournament: Tournament; fallbackBlocks: number };
 
-export async function fetchTournament(config: { tournamentSlug: string; eventSlug: string }): Promise<FetchResult> {
+export async function fetchTournament(target: StartggTarget): Promise<FetchResult> {
   const token = readToken();
-  const { tournament } = await request(token, EVENT_QUERY, { slug: config.tournamentSlug }, eventResponseSchema);
-  if (!tournament) throw new Error(`大会 ${config.tournamentSlug} が見つかりません`);
-  const event = tournament.events.find((e) => e.slug.endsWith(`/event/${config.eventSlug}`));
-  if (!event) throw new Error(`イベント ${config.eventSlug} が見つかりません`);
+  const { tournament } = await request(token, EVENT_QUERY, { slug: target.tournamentSlug }, eventResponseSchema);
+  if (!tournament) throw new Error(`大会 ${target.tournamentSlug} が見つかりません`);
+  const event = selectEvent(tournament.events, target.eventSlug);
   const phase = [...event.phases]
     .sort((a, b) => a.phaseOrder - b.phaseOrder)
     .find((p) => p.bracketType === 'ROUND_ROBIN');

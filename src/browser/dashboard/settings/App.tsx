@@ -75,6 +75,41 @@ function MatchSettings({ settings }: { settings: Settings }) {
   );
 }
 
+function StartggSettings({ settings }: { settings: Settings }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const { error, busy, run } = useSender();
+  const value = draft ?? settings.startggUrl;
+
+  return (
+    <section className="section">
+      <h2>start.gg(ブロックと対戦カード)</h2>
+      <div className="form">
+        <label htmlFor="startgg">URL</label>
+        <input
+          id="startgg"
+          type="url"
+          placeholder="https://www.start.gg/tournament/.../event/..."
+          value={value}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      </div>
+      <div className="row">
+        <button
+          disabled={draft === null || busy}
+          onClick={() => void run(() => nodecg.sendMessage('updateSettings', { startggUrl: value }).then(() => setDraft(null)))}
+        >
+          保存
+        </button>
+        {error && <span className="error">{error}</span>}
+      </div>
+      <p className="muted">
+        大会かイベントのページの URL を貼ります。イベントが 1 つの大会は、大会のページの URL でも読めます。保存しただけでは読み込みません。「中央管理」の「start.gg
+        から取得」で読み込みます。
+      </p>
+    </section>
+  );
+}
+
 function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData: SheetData }) {
   const [draft, setDraft] = useState<Settings['sheet'] | null>(null);
   const { error, busy, run } = useSender();
@@ -208,6 +243,7 @@ export function App() {
   return (
     <div className="app">
       <MatchSettings settings={settings} />
+      <StartggSettings settings={settings} />
       <SheetSettings settings={settings} sheetData={sheetData} />
       <TeamMatching tournament={tournament} sheetData={sheetData} />
     </div>

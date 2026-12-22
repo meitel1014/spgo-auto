@@ -51,7 +51,7 @@ function FetchSection({ enabled, tournament }: { enabled: boolean; tournament: T
           {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} 取得)` : ''}
         </span>
       </div>
-      {!enabled && <p className="muted">設定ファイルに start.gg の大会とイベントがないので、サンプルのブロックを使っています</p>}
+      {!enabled && <p className="muted">「設定」で start.gg の URL を指定すると取得できます。未設定の間はサンプルのブロックを使います</p>}
       {message && <p className="ok">{message}</p>}
       {error && <p className="error">{error}</p>}
     </section>
@@ -298,7 +298,7 @@ export function App() {
 
   return (
     <div className="app">
-      <FetchSection enabled={Boolean(config.startgg)} tournament={tournament} />
+      <FetchSection enabled={Boolean(settings?.startggUrl)} tournament={tournament} />
       <WaveSection tableNumbers={tableNumbers} tournament={tournament} plan={plan} tables={tables} winTarget={winTarget} />
       <TableList tableNumbers={tableNumbers} tournament={tournament} plan={plan} tables={tables} winTarget={winTarget} />
     </div>

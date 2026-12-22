@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   holdSeconds: 60,
   ignoreSeconds: 120,
   roundOrder: 'descending',
+  startggUrl: '',
   sheet: { url: '', sheetTitle: '' },
 } as const;
 
@@ -14,6 +15,7 @@ export const settingsSchema = z
     holdSeconds: z.number().int().min(0),
     ignoreSeconds: z.number().int().min(0),
     roundOrder: z.enum(['descending', 'ascending']),
+    startggUrl: z.string(),
     sheet: z.object({
       url: z.string(),
       sheetTitle: z.string(),

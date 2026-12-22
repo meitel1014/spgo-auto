@@ -6,6 +6,7 @@ export const settingsPatchSchema = z
     holdSeconds: z.number().int().min(0).max(3600),
     ignoreSeconds: z.number().int().min(0).max(3600),
     roundOrder: z.enum(['descending', 'ascending']),
+    startggUrl: z.string(),
     sheet: z.object({ url: z.string(), sheetTitle: z.string() }),
   })
   .partial();

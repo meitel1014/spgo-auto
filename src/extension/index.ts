@@ -13,9 +13,10 @@ export default (nodecg: NodeCG) => {
   log.info(`卓数: ${config.tableCount}`);
 
   const tournament = nodecg.Replicant('tournament');
-  if (!config.startgg && (tournament.value?.blocks.length ?? 0) === 0) {
+  const settings = nodecg.Replicant('settings');
+  if (!settings.value?.startggUrl && (tournament.value?.blocks.length ?? 0) === 0) {
     tournament.value = buildSampleTournament();
-    log.warn('start.gg の設定がないため、サンプルのブロックを読み込みました');
+    log.warn('start.gg の URL が未設定のため、サンプルのブロックを読み込みました');
   }
 
   const store = setupTables(nodecg, config.tableCount);

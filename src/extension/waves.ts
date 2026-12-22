@@ -1,5 +1,6 @@
+import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, hasAssignments, pruneWaves, setAssignment } from '../domain/waves';
+import { buildDefaultWaves, pruneWaves, setAssignment, syncWaves } from '../domain/waves';
 import type { BundleConfig, Tournament, WavePlan } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
@@ -10,6 +11,7 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
   const log = new nodecg.Logger('spgo-auto:waves');
   const tournament = nodecg.Replicant('tournament');
   const wavePlan = nodecg.Replicant('wavePlan');
+  const settings = nodecg.Replicant('settings');
   const { tableCount } = config;
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -21,9 +23,10 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
     const plan = currentPlan();
     const { blocks } = currentTournament();
     if (blocks.length === 0 && !reset) return;
-    const rebuild = reset || !hasAssignments(plan.waves);
-    const waves = rebuild ? buildDefaultWaves(blocks, tableCount) : pruneWaves(plan.waves, blocks, tableCount);
-    wavePlan.value = { waves, reflected: rebuild ? {} : plan.reflected };
+    const { waves, rebuilt } = reset
+      ? { waves: buildDefaultWaves(blocks, tableCount), rebuilt: true }
+      : syncWaves(plan.waves, blocks, tableCount);
+    wavePlan.value = { waves, reflected: rebuilt ? {} : plan.reflected };
   };
   syncPlan(false);
 
@@ -34,11 +37,13 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
     const fail = (error: string) => {
       if (ack && !ack.handled) ack(error);
     };
-    if (!config.startgg) {
-      fail('設定ファイルに start.gg の大会とイベントがありません');
+    const url = settings.value?.startggUrl.trim() ?? '';
+    if (!url) {
+      fail('「設定」で start.gg の URL を指定してください');
       return;
     }
-    fetchTournament(config.startgg)
+    Promise.resolve()
+      .then(() => fetchTournament(parseStartggUrl(url)))
       .then(async ({ tournament: raw, fallbackBlocks }) => {
         const fetched = await teams.withSheet(raw);
         tournament.value = fetched;

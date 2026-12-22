@@ -1,4 +1,5 @@
 import { settingsPatchSchema, teamOverrideSchema } from '../domain/settingsCommands';
+import { parseStartggUrl } from '../domain/startggUrl';
 import { applySheet } from '../domain/teamMatching';
 import { DEFAULT_SETTINGS, EMPTY_SHEET_DATA } from '../schemas';
 import type { Settings, SheetData, Tournament } from '../schemas';
@@ -80,7 +81,15 @@ export function setupTeams(nodecg: NodeCG, store: TableStore): TeamService {
       return;
     }
     const before = currentSettings();
-    const after: Settings = { ...before, ...parsed.data };
+    const after: Settings = { ...before, ...parsed.data, startggUrl: (parsed.data.startggUrl ?? before.startggUrl).trim() };
+    if (after.startggUrl) {
+      try {
+        parseStartggUrl(after.startggUrl);
+      } catch (error) {
+        if (ack && !ack.handled) ack(messageOf(error));
+        return;
+      }
+    }
     settings.value = after;
     if (after.bestOf !== before.bestOf) store.reevaluateAll();
     const sheetChanged = after.sheet.url !== before.sheet.url || after.sheet.sheetTitle !== before.sheet.sheetTitle;
