@@ -11,7 +11,8 @@
     "start": "nodecg start",
     "start:mem": "node scripts/start-mem.mjs",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "simulate": "node scripts/simulate.mjs"
   },
   "nodecg": {
     "compatibleRange": "^2.0.0",
