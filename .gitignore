@@ -39,6 +39,9 @@ db
 /docs
 /data/credentials
 /cfg
+/db.disk
+/data/table-tokens.json
+/.yomiyasu
 /obs/out
 /spgoauto2.json
 /いかてらす.json

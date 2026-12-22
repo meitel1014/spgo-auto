@@ -9,6 +9,7 @@
     "dev:nodecg": "nodecg start",
     "build": "tsc -b && vite build",
     "start": "nodecg start",
+    "start:mem": "node scripts/start-mem.mjs",
     "test": "vitest run",
     "lint": "eslint ."
   },
