@@ -1,0 +1,17 @@
+{
+  "host": "0.0.0.0",
+  "port": 9090,
+  "login": {
+    "enabled": true,
+    "sessionSecret": "ここを長いランダムな文字列に置き換える",
+    "local": {
+      "enabled": true,
+      "allowedUsers": [
+        {
+          "username": "staff",
+          "password": "ここをスタッフ共通のパスワードに置き換える"
+        }
+      ]
+    }
+  }
+}
