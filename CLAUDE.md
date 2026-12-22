@@ -17,6 +17,7 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信卓ごとの対戦
 - 卓の状態を変えるのはサーバーだけ。ブラウザーは `tableCommand` メッセージを送り、拡張が `src/domain/tableState.ts` の `applyCommand` に通して結果を保存する。
 - `src/domain/` は NodeCG にも時計にも依存しない純粋な関数で、Vitest の対象。振る舞いを変えるときは、先にここのテストを書く。
 - 勝利数はカードのチーム順で持つ。アルファ・ブラボーの入れ替えは `swapped` フラグで表し、勝利数の配列は動かさない。
+- 表示するチーム名と選手名は、`applySheet` が start.gg の値(`startggName`、`startggPlayers`)とシートから毎回作り直す。表示を変えるときは、対応づけの規則(`matchTeams`)か「設定」の手動指定を変える。
 - OBS の検出は `POST /api/tables/<卓番号>/result` で受ける。卓ごとのトークン(`X-Table-Token` ヘッダー)で認証し、トークンはサーバーが起動時に `data/table-tokens.json` へ生成する。`pnpm simulate` がこのエンドポイントに模擬送信する。
 
 ## NodeCG の落とし穴
@@ -29,7 +30,8 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信卓ごとの対戦
 - バンドル設定(`cfg/spgo-auto.json`)は全ブラウザーに配信される。秘密の値は環境変数か `data/credentials/` に置く。
 - `pnpm dev` の画面は同じ PC のブラウザーでしか開けない。ほかの PC や OBS から確かめるときは `pnpm build` と `pnpm start` を使う。
 - WSL2 では操作のたびにサーバーが 0.3〜0.9 秒止まる。NodeCG がレプリカントを SQLite に同期保存し、WSL2 のディスクではコミット 1 回に約 0.2 秒かかるため。コードの問題ではない。この PC では `pnpm start:mem` で起動する。このコマンドはデータベースをメモリ上に置くので往復が 3 ミリ秒になり、終了時に `db` をディスクのものへ戻す。メモリ上の内容は WSL の終了で消える。
+- この PC の壁時計は約 30 秒ごとに約 3 秒ずつ先へ飛ぶ。サーバーは経過秒数(無視秒数、保持秒数)を壁時計で測るので、秒数を縮めて検証するときは、比べる 2 つの秒数に 5 秒以上の差を付ける。
 
 ## 設定がないときの動き
 
-`cfg/spgo-auto.json` がなければ 16 卓で起動し、start.gg の設定がないのでサンプルのブロックを読み込む。
+`cfg/spgo-auto.json` がなければ 16 卓で起動し、start.gg の設定がないのでサンプルのブロックを読み込む。`cfg-example/spgo-auto.json` を `cfg/` に写すと、SplashGo! #14 の実データを start.gg から読める。
