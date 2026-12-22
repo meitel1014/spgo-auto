@@ -1,6 +1,15 @@
 import { tableCommandMessageSchema } from '../domain/commands';
 import type { Side } from '../domain/commands';
-import { applyCommand, applyDetection, emptyTable, tick, type CommandContext } from '../domain/tableState';
+import {
+  applyCommand,
+  applyDetection,
+  assignBlock,
+  clearBlock,
+  describeCard,
+  emptyTable,
+  tick,
+  type CommandContext,
+} from '../domain/tableState';
 import { DEFAULT_SETTINGS } from '../schemas';
 import type { LogSource, Settings, TableState, Tournament } from '../schemas';
 import type { NodeCG } from './nodecg';
@@ -10,6 +19,7 @@ const TICK_INTERVAL_MS = 1000;
 
 export type TableStore = {
   detect(table: number, side: Side): { accepted: true } | { accepted: false; reason: string };
+  reflectWave(table: number, waveName: string, blockId: string | null): void;
 };
 
 export function setupTables(nodecg: NodeCG, tableCount: number): TableStore {
@@ -88,6 +98,14 @@ export function setupTables(nodecg: NodeCG, tableCount: number): TableStore {
       if (result.accepted) save(table, result.table);
       log(table, 'detection', result.message);
       return result.accepted ? { accepted: true } : { accepted: false, reason: result.reason };
+    },
+    reflectWave(table, waveName, blockId) {
+      const { tournament: current, settings: currentValues } = context();
+      const block = blockId === null ? undefined : current.blocks.find((b) => b.id === blockId);
+      const next = block ? assignBlock(currentTable(table), block, currentValues) : clearBlock(currentTable(table));
+      save(table, next);
+      const detail = block ? `ブロック ${block.name}、${describeCard(next, current)}` : '割り当てなし';
+      log(table, 'wave', `${waveName} を反映(${detail})`);
     },
   };
 }

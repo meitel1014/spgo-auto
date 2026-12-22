@@ -1,8 +1,10 @@
 import { bundleConfigSchema } from '../schemas';
+import { setupGraphicStatus } from './graphicStatus';
 import type { NodeCG } from './nodecg';
 import { setupResults } from './results';
 import { buildSampleTournament } from './sampleTournament';
 import { setupTables } from './tables';
+import { setupWaves } from './waves';
 
 export default (nodecg: NodeCG) => {
   const log = new nodecg.Logger('spgo-auto');
@@ -17,4 +19,6 @@ export default (nodecg: NodeCG) => {
 
   const store = setupTables(nodecg, config.tableCount);
   setupResults(nodecg, store, config.tableCount);
+  setupWaves(nodecg, store, config);
+  setupGraphicStatus(nodecg, config.tableCount);
 };

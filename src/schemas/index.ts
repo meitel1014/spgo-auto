@@ -12,3 +12,9 @@ export type { CardState, TableState, Tables } from './tables';
 
 export { tableLogsSchema } from './tableLogs';
 export type { LogSource, LogEntry, TableLogs } from './tableLogs';
+
+export { wavePlanSchema } from './wavePlan';
+export type { Wave, WavePlan } from './wavePlan';
+
+export { graphicStatusSchema } from './graphicStatus';
+export type { GraphicStatus } from './graphicStatus';
