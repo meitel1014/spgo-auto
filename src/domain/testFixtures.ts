@@ -4,7 +4,7 @@ import { buildRoundRobinCards } from './roundRobin';
 
 export function makeBlock(id: string, size: 3 | 4): Block {
   const teamIds = Array.from({ length: size }, (_, i) => `${id}-${i + 1}`);
-  return { id, name: id, teamIds, cards: buildRoundRobinCards(id, teamIds) };
+  return { id, name: id, wave: null, teamIds, cards: buildRoundRobinCards(id, teamIds) };
 }
 
 export function makeTournament(blocks: Block[]): Tournament {

@@ -18,6 +18,7 @@ export const cardSchema = z.object({
 export const blockSchema = z.object({
   id: z.string(),
   name: z.string(),
+  wave: z.string().nullable(),
   teamIds: z.array(z.string()),
   cards: z.array(cardSchema),
 });

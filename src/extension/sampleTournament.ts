@@ -18,7 +18,7 @@ export function buildSampleTournament(): Tournament {
       };
       return teamId;
     });
-    return { id, name, teamIds, cards: buildRoundRobinCards(id, teamIds) };
+    return { id, name, wave: null, teamIds, cards: buildRoundRobinCards(id, teamIds) };
   });
   return { teams, blocks, fetchedAt: null };
 }
