@@ -66,6 +66,7 @@ const REASON = { no_card: 'カード未設定', decided: '決着済み', cooldow
 
 async function runTable(table) {
   const stats = { accepted: 0, ignored: 0, skipped: 0, falsePositives: 0 };
+  let waiting = false;
   await sleep(Math.random() * Math.min(intervalMs / 4, 10_000));
   for (;;) {
     const result = Math.random() < 0.5 ? 'alpha_win' : 'bravo_win';
@@ -84,6 +85,7 @@ async function runTable(table) {
     }
     if (outcome.status === 'accepted') {
       stats.accepted++;
+      waiting = false;
       const isFalse = Math.random() < falseRate;
       if (isFalse) stats.falsePositives++;
       report(table, `${LABEL[result]}を反映${isFalse ? '(誤検知の想定。手で −1 する)' : ''}`);
@@ -99,6 +101,8 @@ async function runTable(table) {
       return stats;
     } else {
       stats.ignored++;
+      if (!waiting) report(table, `${REASON[outcome.reason]}のため、反映されるまで 5 秒おきに送り直す`);
+      waiting = true;
       await sleep(5000);
     }
   }
