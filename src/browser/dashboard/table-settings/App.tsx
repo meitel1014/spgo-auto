@@ -117,7 +117,7 @@ function GraphicUrl({ table }: { table: number }) {
         <button onClick={() => void copy()}>{copied ? 'コピーしました' : 'コピー'}</button>
       </div>
       <p className="muted">
-        幅 1920、高さ 1080 のブラウザーソースに設定します。
+        幅 1920、高さ 1080 のブラウザソースに設定します。
         {loginKey() && ' ログイン用のキーを含むので、配信画面や公開の場所に映さないでください。'}
       </p>
     </section>
@@ -181,7 +181,7 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
           <button onClick={() => send({ type: 'swap' })} disabled={!view}>
             アルファ・ブラボーを入れ替え
           </button>
-          {remaining !== null && <span className="countdown">決着。あと {remaining} 秒で次の試合へ</span>}
+          {remaining !== null && <span className="countdown"> {remaining} 秒後に次のカードへ自動切替</span>}
         </div>
       </section>
 
