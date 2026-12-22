@@ -28,6 +28,12 @@
         "title": "各卓設定",
         "file": "table-settings.html",
         "fullbleed": true
+      },
+      {
+        "name": "settings",
+        "title": "設定",
+        "file": "settings.html",
+        "fullbleed": true
       }
     ],
     "graphics": [
@@ -41,6 +47,8 @@
   "dependencies": {
     "@fontsource/noto-sans-jp": "^5.3.2",
     "globby": "^16.0.0",
+    "google-auth-library": "^10.9.1",
+    "google-spreadsheet": "^5.3.0",
     "nodecg": "^2.6.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

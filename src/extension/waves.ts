@@ -1,11 +1,12 @@
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, pruneWaves, setAssignment } from '../domain/waves';
+import { buildDefaultWaves, hasAssignments, pruneWaves, setAssignment } from '../domain/waves';
 import type { BundleConfig, Tournament, WavePlan } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
 import type { TableStore } from './tables';
+import type { TeamService } from './teams';
 
-export function setupWaves(nodecg: NodeCG, store: TableStore, config: BundleConfig) {
+export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService, config: BundleConfig) {
   const log = new nodecg.Logger('spgo-auto:waves');
   const tournament = nodecg.Replicant('tournament');
   const wavePlan = nodecg.Replicant('wavePlan');
@@ -19,11 +20,10 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, config: BundleConf
   const syncPlan = (reset: boolean) => {
     const plan = currentPlan();
     const { blocks } = currentTournament();
-    const waves =
-      reset || plan.waves.length === 0
-        ? buildDefaultWaves(blocks, tableCount)
-        : pruneWaves(plan.waves, blocks, tableCount);
-    wavePlan.value = { waves, reflected: reset ? {} : plan.reflected };
+    if (blocks.length === 0 && !reset) return;
+    const rebuild = reset || !hasAssignments(plan.waves);
+    const waves = rebuild ? buildDefaultWaves(blocks, tableCount) : pruneWaves(plan.waves, blocks, tableCount);
+    wavePlan.value = { waves, reflected: rebuild ? {} : plan.reflected };
   };
   syncPlan(false);
 
@@ -39,7 +39,8 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, config: BundleConf
       return;
     }
     fetchTournament(config.startgg)
-      .then(({ tournament: fetched, fallbackBlocks }) => {
+      .then(async ({ tournament: raw, fallbackBlocks }) => {
+        const fetched = await teams.withSheet(raw);
         tournament.value = fetched;
         syncPlan(false);
         log.info(`start.gg から ${fetched.blocks.length} ブロックを取得`);

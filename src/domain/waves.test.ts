@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Block } from '../schemas';
 import { applyCommand, assignBlock, emptyTable } from './tableState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
-import { buildDefaultWaves, isInProgress, pruneWaves, setAssignment, unassignedBlocks } from './waves';
+import { buildDefaultWaves, hasAssignments, isInProgress, pruneWaves, setAssignment, unassignedBlocks } from './waves';
 
 function blocks(count: number, wave: (index: number) => string | null = () => null): Block[] {
   return Array.from({ length: count }, (_, i) => ({ ...makeBlock(`b${i + 1}`, 4), wave: wave(i) }));
@@ -49,6 +49,15 @@ describe('割り当ての編集', () => {
     const all = blocks(4);
     const waves = pruneWaves(buildDefaultWaves(all, 2), all.slice(1), 3);
     expect(waves[0].assignments).toEqual({ '1': null, '2': 'b2', '3': null });
+  });
+});
+
+describe('hasAssignments', () => {
+  it('どの卓にもブロックがない割り当て表を見分ける', () => {
+    const all = blocks(2);
+    expect(hasAssignments(buildDefaultWaves(all, 2))).toBe(true);
+    expect(hasAssignments(pruneWaves(buildDefaultWaves(all, 2), [], 2))).toBe(false);
+    expect(hasAssignments([])).toBe(false);
   });
 });
 

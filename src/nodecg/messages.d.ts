@@ -1,4 +1,5 @@
 import type { TableCommandMessage } from '../domain/commands';
+import type { SettingsPatch, TeamOverride } from '../domain/settingsCommands';
 import type { WaveCommand } from '../domain/waveCommands';
 
 export type FetchSummary = { blocks: number; teams: number; fallbackBlocks: number };
@@ -8,4 +9,7 @@ export type MessageMap = {
   waveCommand: { data: WaveCommand; result: null; error: string };
   fetchTournament: { result: FetchSummary; error: string };
   graphicHeartbeat: { data: { table: number } };
+  updateSettings: { data: SettingsPatch; result: null; error: string };
+  reloadSheet: { result: null; error: string };
+  setTeamOverride: { data: TeamOverride; result: null; error: string };
 };

@@ -4,6 +4,7 @@ import type { NodeCG } from './nodecg';
 import { setupResults } from './results';
 import { buildSampleTournament } from './sampleTournament';
 import { setupTables } from './tables';
+import { setupTeams } from './teams';
 import { setupWaves } from './waves';
 
 export default (nodecg: NodeCG) => {
@@ -19,6 +20,7 @@ export default (nodecg: NodeCG) => {
 
   const store = setupTables(nodecg, config.tableCount);
   setupResults(nodecg, store, config.tableCount);
-  setupWaves(nodecg, store, config);
+  const teams = setupTeams(nodecg, store);
+  setupWaves(nodecg, store, teams, config);
   setupGraphicStatus(nodecg, config.tableCount);
 };

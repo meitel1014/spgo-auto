@@ -29,6 +29,10 @@ export function buildDefaultWaves(blocks: Block[], tableCount: number): Wave[] {
   return waves;
 }
 
+export function hasAssignments(waves: Wave[]): boolean {
+  return waves.some((wave) => Object.values(wave.assignments).some((blockId) => blockId !== null));
+}
+
 export function pruneWaves(waves: Wave[], blocks: Block[], tableCount: number): Wave[] {
   const known = new Set(blocks.map((block) => block.id));
   return waves.map((wave) => {

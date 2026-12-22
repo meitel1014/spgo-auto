@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { TableState } from '../schemas';
 import type { TableCommand } from './commands';
-import { applyCommand, applyDetection, assignBlock, emptyTable, tick, type CommandContext } from './tableState';
+import {
+  applyCommand,
+  applyDetection,
+  assignBlock,
+  emptyTable,
+  reevaluate,
+  tick,
+  type CommandContext,
+} from './tableState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import { resolveTableView } from './view';
 
@@ -227,5 +235,25 @@ describe('勝敗の検出', () => {
     table = detect(table, 'alpha', 0);
     expect(names(table)).toEqual(['b-2', 'b-1']);
     expect(score(table)).toEqual([1, 0]);
+  });
+});
+
+describe('先取数の変更', () => {
+  const bo5 = context({ settings: makeSettings({ bestOf: 5 }) });
+
+  it('BO5 から BO3 に変えると、2 勝のカードは決着して自動進行を待つ', () => {
+    const table = run(run(assigned(), alphaWin, bo5), alphaWin, bo5);
+    expect(table.advanceAt).toBeNull();
+    expect(reevaluate(table, context())?.advanceAt).toBe(1_000_000 + 60_000);
+  });
+
+  it('BO3 から BO5 に変えると、2 勝で待っていた自動進行を取り消す', () => {
+    const table = run(run(assigned(), alphaWin), alphaWin);
+    expect(reevaluate(table, bo5)?.advanceAt).toBeNull();
+  });
+
+  it('決着の有無が変わらない卓は、そのままにする', () => {
+    expect(reevaluate(run(assigned(), alphaWin), bo5)).toBeNull();
+    expect(reevaluate(emptyTable(), bo5)).toBeNull();
   });
 });

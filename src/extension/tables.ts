@@ -7,6 +7,7 @@ import {
   clearBlock,
   describeCard,
   emptyTable,
+  reevaluate,
   tick,
   type CommandContext,
 } from '../domain/tableState';
@@ -20,6 +21,7 @@ const TICK_INTERVAL_MS = 1000;
 export type TableStore = {
   detect(table: number, side: Side): { accepted: true } | { accepted: false; reason: string };
   reflectWave(table: number, waveName: string, blockId: string | null): void;
+  reevaluateAll(): void;
 };
 
 export function setupTables(nodecg: NodeCG, tableCount: number): TableStore {
@@ -106,6 +108,14 @@ export function setupTables(nodecg: NodeCG, tableCount: number): TableStore {
       save(table, next);
       const detail = block ? `ブロック ${block.name}、${describeCard(next, current)}` : '割り当てなし';
       log(table, 'wave', `${waveName} を反映(${detail})`);
+    },
+    reevaluateAll() {
+      for (let table = 1; table <= tableCount; table++) {
+        const next = reevaluate(currentTable(table), context());
+        if (!next) continue;
+        save(table, next);
+        log(table, 'auto', next.advanceAt !== null ? '先取数の変更で決着' : '先取数の変更で決着を取り消し');
+      }
     },
   };
 }

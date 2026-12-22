@@ -86,6 +86,14 @@ export function addWin(table: TableState, side: Side, delta: 1 | -1, ctx: Comman
   return withCurrentCard(table, { ...card, wins }, ctx);
 }
 
+export function reevaluate(table: TableState, ctx: CommandContext): TableState | null {
+  const card = currentCard(table);
+  if (!card) return null;
+  const decided = isDecided(card, winTargetOf(ctx.settings));
+  if (decided === (table.advanceAt !== null)) return null;
+  return { ...table, advanceAt: decided ? ctx.now + ctx.settings.holdSeconds * 1000 : null };
+}
+
 export type IgnoreReason = 'no_card' | 'decided' | 'cooldown';
 
 export type DetectionResult =
