@@ -8,6 +8,10 @@ import rollupExternals from 'rollup-plugin-node-externals';
 import { BUNDLE_NAME } from './bundleName';
 
 export default defineConfig({
+  server: {
+    port: 9080,
+    strictPort: true,
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -23,6 +27,7 @@ export default defineConfig({
         input: './src/extension/index.ts',
         plugins: [rollupEsbuild(), rollupExternals()],
       },
+      server: { port: 9080 },
     }),
     nodecgSchemas(),
   ]

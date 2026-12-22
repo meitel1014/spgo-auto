@@ -1,5 +1,5 @@
 {
-  "name": "nodecg-template-with-vite",
+  "name": "spgo-auto",
   "license": "MIT",
   "private": true,
   "version": "0.0.0",
@@ -8,35 +8,38 @@
     "dev:vite": "vite",
     "dev:nodecg": "nodecg start",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
+    "start": "nodecg start",
+    "test": "vitest run",
+    "lint": "eslint ."
   },
   "nodecg": {
     "compatibleRange": "^2.0.0",
     "dashboardPanels": [
       {
-        "name": "example",
-        "title": "example",
-        "file": "example.html",
+        "name": "table-settings",
+        "title": "各卓設定",
+        "file": "table-settings.html",
         "fullbleed": true
       }
     ],
     "graphics": [
       {
-        "file": "example.html",
+        "file": "battle.html",
         "width": 1920,
         "height": 1080
       }
     ]
   },
   "dependencies": {
+    "@fontsource/noto-sans-jp": "^5.3.2",
     "globby": "^16.0.0",
     "nodecg": "^2.6.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "rollup": "^4.53.3",
     "rollup-plugin-esbuild": "^6.2.1",
-    "rollup-plugin-node-externals": "^8.1.2"
+    "rollup-plugin-node-externals": "^8.1.2",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -54,7 +57,7 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
-    "zod": "^3.23.8",
+    "vitest": "^5.1.2",
     "zod-to-json-schema": "^3.23.5"
   }
 }
