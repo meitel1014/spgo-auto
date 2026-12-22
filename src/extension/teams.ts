@@ -5,13 +5,13 @@ import { DEFAULT_SETTINGS, EMPTY_SHEET_DATA } from '../schemas';
 import type { Settings, SheetData, Tournament } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { loadSheetTeams } from './sheets';
-import type { TableStore } from './tables';
+import type { StationStore } from './stations';
 
 export type TeamService = {
   withSheet(tournament: Tournament): Promise<Tournament>;
 };
 
-export function setupTeams(nodecg: NodeCG, store: TableStore): TeamService {
+export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
   const log = new nodecg.Logger('spgo-auto:teams');
   const tournament = nodecg.Replicant('tournament');
   const settings = nodecg.Replicant('settings');

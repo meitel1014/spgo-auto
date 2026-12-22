@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
-import { winTargetOf } from '@/domain/tableState';
-import { resolveTableView } from '@/domain/view';
+import { streamStations } from '@/domain/stationNumbers';
+import { winTargetOf } from '@/domain/stationState';
+import { resolveStationView } from '@/domain/view';
 import type { WaveCommand } from '@/domain/waveCommands';
 import { isInProgress, unassignedBlocks } from '@/domain/waves';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
-import type { Block, Tables, Tournament, WavePlan } from '@/schemas';
+import type { Block, Stations, Tournament, WavePlan } from '@/schemas';
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -59,13 +60,13 @@ function FetchSection({ enabled, tournament }: { enabled: boolean; tournament: T
 }
 
 function WaveSection(props: {
-  tableNumbers: number[];
+  stationNumbers: number[];
   tournament: Tournament;
   plan: WavePlan;
-  tables: Tables;
+  stations: Stations;
   winTarget: number;
 }) {
-  const { tableNumbers, tournament, plan, tables, winTarget } = props;
+  const { stationNumbers, tournament, plan, stations, winTarget } = props;
   const [selected, setSelected] = useState(0);
   const [confirming, setConfirming] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState('');
@@ -86,15 +87,15 @@ function WaveSection(props: {
 
   const openConfirm = () => {
     setConfirming(
-      Object.fromEntries(tableNumbers.map((n) => [String(n), plan.reflected[String(n)] !== waveIndex])),
+      Object.fromEntries(stationNumbers.map((n) => [String(n), plan.reflected[String(n)] !== waveIndex])),
     );
   };
 
-  const checkedTables = confirming ? tableNumbers.filter((n) => confirming[String(n)]) : [];
+  const checkedStations = confirming ? stationNumbers.filter((n) => confirming[String(n)]) : [];
 
   return (
     <section className="section">
-      <h2>WAVE と卓の割り当て</h2>
+      <h2>WAVE と Station の割り当て</h2>
       <div className="row wave-tabs" role="tablist">
         {plan.waves.map((w, index) => (
           <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => select(index)}>
@@ -122,19 +123,19 @@ function WaveSection(props: {
       {error && <p className="error">{error}</p>}
 
       {!wave ? (
-        <p className="muted">WAVE がありません。start.gg から取得すると、ブロックを卓数ずつ区切って作ります</p>
+        <p className="muted">WAVE がありません。start.gg から取得すると、ブロックを Station の数ずつ区切って作ります</p>
       ) : (
         <>
           <table>
             <thead>
               <tr>
-                <th className="number">卓</th>
+                <th className="number">Station</th>
                 <th>ブロック</th>
                 <th>反映の状態</th>
               </tr>
             </thead>
             <tbody>
-              {tableNumbers.map((n) => {
+              {stationNumbers.map((n) => {
                 const blockId = wave.assignments[String(n)] ?? '';
                 return (
                   <tr key={n}>
@@ -143,7 +144,7 @@ function WaveSection(props: {
                       <select
                         value={blockId}
                         onChange={(e) =>
-                          void send({ type: 'setAssignment', wave: waveIndex, table: n, blockId: e.target.value || null })
+                          void send({ type: 'setAssignment', wave: waveIndex, station: n, blockId: e.target.value || null })
                         }
                       >
                         <option value="">割り当てなし</option>
@@ -170,20 +171,20 @@ function WaveSection(props: {
             </div>
           ) : (
             <div className="confirm">
-              <strong>{wave.name} を反映する卓</strong>
+              <strong>{wave.name} を反映する Station</strong>
               <table>
                 <thead>
                   <tr>
                     <th>反映</th>
-                    <th className="number">卓</th>
+                    <th className="number">Station</th>
                     <th>いまの表示</th>
                     <th>反映後</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {tableNumbers.map((n) => {
+                  {stationNumbers.map((n) => {
                     const key = String(n);
-                    const view = resolveTableView(tables[key], tournament, winTarget);
+                    const view = resolveStationView(stations[key], tournament, winTarget);
                     const next = tournament.blocks.find((b) => b.id === wave.assignments[key]);
                     return (
                       <tr key={n}>
@@ -197,7 +198,7 @@ function WaveSection(props: {
                         <td className="number">{n}</td>
                         <td>
                           {view ? `${view.alpha.team.name} ${view.alpha.wins}-${view.bravo.wins} ${view.bravo.team.name}` : 'カードなし'}
-                          {isInProgress(tables[key], winTarget) && <span className="warning"> 進行中</span>}
+                          {isInProgress(stations[key], winTarget) && <span className="warning"> 進行中</span>}
                         </td>
                         <td>{next ? `ブロック ${next.name}` : '割り当てなし(空表示)'}</td>
                       </tr>
@@ -207,12 +208,12 @@ function WaveSection(props: {
               </table>
               <div className="row" style={{ marginTop: 12 }}>
                 <button
-                  disabled={checkedTables.length === 0}
+                  disabled={checkedStations.length === 0}
                   onClick={() =>
-                    void send({ type: 'reflect', wave: waveIndex, tables: checkedTables }).then(() => setConfirming(null))
+                    void send({ type: 'reflect', wave: waveIndex, stations: checkedStations }).then(() => setConfirming(null))
                   }
                 >
-                  チェックした {checkedTables.length} 卓に反映する
+                  チェックした {checkedStations.length} Station に反映する
                 </button>
                 <button onClick={() => setConfirming(null)}>やめる</button>
               </div>
@@ -224,19 +225,19 @@ function WaveSection(props: {
   );
 }
 
-function TableList(props: { tableNumbers: number[]; tournament: Tournament; plan: WavePlan; tables: Tables; winTarget: number }) {
-  const { tableNumbers, tournament, plan, tables, winTarget } = props;
-  const tableLogs = useReplicant('tableLogs');
+function StationList(props: { stationNumbers: number[]; tournament: Tournament; plan: WavePlan; stations: Stations; winTarget: number }) {
+  const { stationNumbers, tournament, plan, stations, winTarget } = props;
+  const stationLogs = useReplicant('stationLogs');
   const graphicStatus = useReplicant('graphicStatus');
   const now = useNow(true);
 
   return (
     <section className="section">
-      <h2>全卓の状態</h2>
+      <h2>全 Station の状態</h2>
       <table>
         <thead>
           <tr>
-            <th className="number">卓</th>
+            <th className="number">Station</th>
             <th>グラフィック</th>
             <th>WAVE</th>
             <th>ブロック</th>
@@ -247,13 +248,13 @@ function TableList(props: { tableNumbers: number[]; tournament: Tournament; plan
           </tr>
         </thead>
         <tbody>
-          {tableNumbers.map((n) => {
+          {stationNumbers.map((n) => {
             const key = String(n);
-            const state = tables[key];
-            const view = resolveTableView(state, tournament, winTarget);
+            const state = stations[key];
+            const view = resolveStationView(state, tournament, winTarget);
             const connected = graphicStatus?.[key] ?? false;
             const reflected = plan.reflected[key];
-            const latest = tableLogs?.[key]?.at(-1);
+            const latest = stationLogs?.[key]?.at(-1);
             const remaining = state?.advanceAt ? Math.max(0, Math.ceil((state.advanceAt - now) / 1000)) : null;
             return (
               <tr key={n}>
@@ -288,19 +289,19 @@ export function App() {
   const config = useMemo(() => bundleConfigSchema.parse(nodecg.bundleConfig), []);
   const tournament = useReplicant('tournament');
   const plan = useReplicant('wavePlan');
-  const tables = useReplicant('tables');
+  const stations = useReplicant('stations');
   const settings = useReplicant('settings');
 
-  if (!tournament || !plan || !tables) return <p className="muted">読み込み中</p>;
+  if (!tournament || !plan || !stations) return <p className="muted">読み込み中</p>;
 
-  const tableNumbers = Array.from({ length: config.tableCount }, (_, i) => i + 1);
+  const stationNumbers = streamStations(config.streamStationCount);
   const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
 
   return (
     <div className="app">
       <FetchSection enabled={Boolean(settings?.startggUrl)} tournament={tournament} />
-      <WaveSection tableNumbers={tableNumbers} tournament={tournament} plan={plan} tables={tables} winTarget={winTarget} />
-      <TableList tableNumbers={tableNumbers} tournament={tournament} plan={plan} tables={tables} winTarget={winTarget} />
+      <WaveSection stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
+      <StationList stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
     </div>
   );
 }

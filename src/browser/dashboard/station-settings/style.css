@@ -5,20 +5,20 @@
   max-width: 960px;
 }
 
-.table-tabs {
+.station-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.table-tabs button[aria-selected='true'] {
+.station-tabs button[aria-selected='true'] {
   background: var(--accent);
   border-color: var(--accent);
   color: #0f172a;
   font-weight: 700;
 }
 
-.table-title {
+.station-title {
   font-size: 20px;
   font-weight: 700;
 }

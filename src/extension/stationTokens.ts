@@ -2,18 +2,18 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const TOKENS_PATH = path.resolve(process.cwd(), 'data/table-tokens.json');
+const TOKENS_PATH = path.resolve(process.cwd(), 'data/station-tokens.json');
 
-export type TableTokens = Record<string, string>;
+export type StationTokens = Record<string, string>;
 
-export function loadTableTokens(tableCount: number): TableTokens {
-  const tokens: TableTokens = fs.existsSync(TOKENS_PATH)
-    ? (JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf-8')) as TableTokens)
+export function loadStationTokens(stations: number[]): StationTokens {
+  const tokens: StationTokens = fs.existsSync(TOKENS_PATH)
+    ? (JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf-8')) as StationTokens)
     : {};
   let changed = false;
-  for (let table = 1; table <= tableCount; table++) {
-    if (!tokens[String(table)]) {
-      tokens[String(table)] = randomBytes(24).toString('base64url');
+  for (const station of stations) {
+    if (!tokens[String(station)]) {
+      tokens[String(station)] = randomBytes(24).toString('base64url');
       changed = true;
     }
   }

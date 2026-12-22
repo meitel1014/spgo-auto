@@ -40,7 +40,7 @@ db
 /data/credentials
 /cfg
 /db.disk
-/data/table-tokens.json
+/data/*-tokens.json
 /.yomiyasu
 /obs/out
 /spgoauto2.json

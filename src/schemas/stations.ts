@@ -7,7 +7,7 @@ export const cardStateSchema = z.object({
   wins: z.tuple([z.number().int().min(0), z.number().int().min(0)]),
 });
 
-export const tableStateSchema = z.object({
+export const stationStateSchema = z.object({
   blockId: z.string().nullable(),
   sequence: z.array(z.string()),
   cursor: z.number().int().min(0),
@@ -17,8 +17,8 @@ export const tableStateSchema = z.object({
   lastDetectionAt: z.number().nullable(),
 });
 
-export const tablesSchema = z.record(tableStateSchema).default({});
+export const stationsSchema = z.record(stationStateSchema).default({});
 
 export type CardState = z.infer<typeof cardStateSchema>;
-export type TableState = z.infer<typeof tableStateSchema>;
-export type Tables = z.infer<typeof tablesSchema>;
+export type StationState = z.infer<typeof stationStateSchema>;
+export type Stations = z.infer<typeof stationsSchema>;

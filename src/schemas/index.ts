@@ -7,11 +7,11 @@ export type { Team, TeamMatch, Card, Block, Tournament } from './tournament';
 export { settingsSchema, DEFAULT_SETTINGS } from './settings';
 export type { Settings, RoundOrder } from './settings';
 
-export { tablesSchema } from './tables';
-export type { CardState, TableState, Tables } from './tables';
+export { stationsSchema } from './stations';
+export type { CardState, StationState, Stations } from './stations';
 
-export { tableLogsSchema } from './tableLogs';
-export type { LogSource, LogEntry, TableLogs } from './tableLogs';
+export { stationLogsSchema } from './stationLogs';
+export type { LogSource, LogEntry, StationLogs } from './stationLogs';
 
 export { wavePlanSchema } from './wavePlan';
 export type { Wave, WavePlan } from './wavePlan';

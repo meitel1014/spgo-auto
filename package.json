@@ -25,9 +25,9 @@
         "fullbleed": true
       },
       {
-        "name": "table-settings",
-        "title": "各卓設定",
-        "file": "table-settings.html",
+        "name": "station-settings",
+        "title": "各Station設定",
+        "file": "station-settings.html",
         "fullbleed": true
       },
       {

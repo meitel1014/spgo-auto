@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { FitText } from '@/browser/components/FitText';
 import { useReplicant } from '@/browser/hooks/useReplicant';
-import { tableParam } from '@/browser/utils/tableParam';
-import { winTargetOf } from '@/domain/tableState';
-import { resolveTableView, type SideView } from '@/domain/view';
+import { stationParam } from '@/browser/utils/stationParam';
+import { winTargetOf } from '@/domain/stationState';
+import { resolveStationView, type SideView } from '@/domain/view';
 import { DEFAULT_SETTINGS } from '@/schemas';
 
 const HEARTBEAT_INTERVAL_MS = 5000;
@@ -30,20 +30,20 @@ function Players({ side, view }: { side: 'alpha' | 'bravo'; view: SideView }) {
 }
 
 export function App() {
-  const table = tableParam();
-  const tables = useReplicant('tables');
+  const station = stationParam();
+  const stations = useReplicant('stations');
   const tournament = useReplicant('tournament');
   const settings = useReplicant('settings');
 
   useEffect(() => {
-    if (!table) return;
-    const beat = () => void nodecg.sendMessage('graphicHeartbeat', { table });
+    if (!station) return;
+    const beat = () => void nodecg.sendMessage('graphicHeartbeat', { station });
     beat();
     const id = setInterval(beat, HEARTBEAT_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [table]);
-  const view = table
-    ? resolveTableView(tables?.[String(table)], tournament, winTargetOf(settings ?? DEFAULT_SETTINGS))
+  }, [station]);
+  const view = station
+    ? resolveStationView(stations?.[String(station)], tournament, winTargetOf(settings ?? DEFAULT_SETTINGS))
     : null;
 
   if (!view) return <div className="battle-container" />;

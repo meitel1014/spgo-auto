@@ -1,16 +1,18 @@
+import { streamStations } from '../domain/stationNumbers';
 import { bundleConfigSchema } from '../schemas';
 import { setupGraphicStatus } from './graphicStatus';
 import type { NodeCG } from './nodecg';
 import { setupResults } from './results';
 import { buildSampleTournament } from './sampleTournament';
-import { setupTables } from './tables';
+import { setupStations } from './stations';
 import { setupTeams } from './teams';
 import { setupWaves } from './waves';
 
 export default (nodecg: NodeCG) => {
   const log = new nodecg.Logger('spgo-auto');
   const config = bundleConfigSchema.parse(nodecg.bundleConfig);
-  log.info(`卓数: ${config.tableCount}`);
+  const stations = streamStations(config.streamStationCount);
+  log.info(`配信する Station: ${stations.join(', ')}`);
 
   const tournament = nodecg.Replicant('tournament');
   const settings = nodecg.Replicant('settings');
@@ -19,9 +21,9 @@ export default (nodecg: NodeCG) => {
     log.warn('start.gg の URL が未設定のため、サンプルのブロックを読み込みました');
   }
 
-  const store = setupTables(nodecg, config.tableCount);
-  setupResults(nodecg, store, config.tableCount);
+  const store = setupStations(nodecg, stations);
+  setupResults(nodecg, store, stations);
   const teams = setupTeams(nodecg, store);
-  setupWaves(nodecg, store, teams, config);
-  setupGraphicStatus(nodecg, config.tableCount);
+  setupWaves(nodecg, store, teams, stations);
+  setupGraphicStatus(nodecg, stations);
 };

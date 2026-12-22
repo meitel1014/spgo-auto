@@ -2,15 +2,16 @@ import { useMemo, useRef, useState } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
-import { tableParam } from '@/browser/utils/tableParam';
-import type { Side, TableCommand, TableCommandMessage } from '@/domain/commands';
-import { winTargetOf } from '@/domain/tableState';
-import { resolveTableView, type SideView } from '@/domain/view';
+import { stationParam } from '@/browser/utils/stationParam';
+import type { Side, StationCommand, StationCommandMessage } from '@/domain/commands';
+import { streamStations } from '@/domain/stationNumbers';
+import { winTargetOf } from '@/domain/stationState';
+import { resolveStationView, type SideView } from '@/domain/view';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
-import type { Block, LogEntry, LogSource, TableState, Tournament } from '@/schemas';
+import type { Block, LogEntry, LogSource, StationState, Tournament } from '@/schemas';
 
 const SOURCE_LABEL: Record<LogSource, string> = {
-  table: '卓',
+  station: 'Station',
   dashboard: '管理画面',
   detection: '検出',
   auto: '自動',
@@ -48,22 +49,22 @@ function SideRow(props: {
 
 function CardList(props: {
   block: Block;
-  table: TableState;
+  station: StationState;
   tournament: Tournament;
   onSelect: (cardKey: string) => void;
 }) {
-  const { block, table, tournament, onSelect } = props;
+  const { block, station, tournament, onSelect } = props;
   const cards = [...block.cards].sort((a, b) => {
-    const ai = table.sequence.indexOf(a.key);
-    const bi = table.sequence.indexOf(b.key);
+    const ai = station.sequence.indexOf(a.key);
+    const bi = station.sequence.indexOf(b.key);
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || b.round - a.round;
   });
   return (
     <div className="card-list">
       {cards.map((card) => {
-        const wins = table.cards[card.key]?.wins ?? [0, 0];
+        const wins = station.cards[card.key]?.wins ?? [0, 0];
         return (
-          <button key={card.key} aria-current={table.current === card.key} onClick={() => onSelect(card.key)}>
+          <button key={card.key} aria-current={station.current === card.key} onClick={() => onSelect(card.key)}>
             <span>
               R{card.round} {card.identifier}
             </span>
@@ -96,10 +97,10 @@ function Logs({ entries }: { entries: LogEntry[] }) {
   );
 }
 
-function GraphicUrl({ table }: { table: number }) {
+function GraphicUrl({ station }: { station: number }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
-  const url = graphicUrl(table);
+  const url = graphicUrl(station);
 
   const copy = async () => {
     inputRef.current?.select();
@@ -124,26 +125,26 @@ function GraphicUrl({ table }: { table: number }) {
   );
 }
 
-function TablePanel({ table, source }: { table: number; source: TableCommandMessage['source'] }) {
-  const tables = useReplicant('tables');
+function StationPanel({ station, source }: { station: number; source: StationCommandMessage['source'] }) {
+  const stations = useReplicant('stations');
   const tournament = useReplicant('tournament');
   const settings = useReplicant('settings');
-  const tableLogs = useReplicant('tableLogs');
+  const stationLogs = useReplicant('stationLogs');
   const [error, setError] = useState('');
   const [blockChoice, setBlockChoice] = useState('');
   const [customTeams, setCustomTeams] = useState<[string, string]>(['', '']);
 
-  const state = tables?.[String(table)];
+  const state = stations?.[String(station)];
   const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
-  const view = resolveTableView(state, tournament, winTarget);
+  const view = resolveStationView(state, tournament, winTarget);
   const now = useNow(Boolean(state?.advanceAt));
 
   if (!state || !tournament) return <p className="muted">読み込み中</p>;
 
-  const send = (command: TableCommand) => {
+  const send = (command: StationCommand) => {
     setError('');
     nodecg
-      .sendMessage('tableCommand', { table, source, command })
+      .sendMessage('stationCommand', { station, source, command })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
 
@@ -155,8 +156,8 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
 
   return (
     <>
-      <div className="table-title">
-        卓 {table}
+      <div className="station-title">
+        Station {station}
         <span className="muted"> {block ? `ブロック ${block.name}` : 'ブロック未割り当て'}</span>
       </div>
       <div className="error">{error}</div>
@@ -188,7 +189,7 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
       <section className="section">
         <h2>カードの変更</h2>
         {block ? (
-          <CardList block={block} table={state} tournament={tournament} onSelect={(cardKey) => send({ type: 'selectCard', cardKey })} />
+          <CardList block={block} station={state} tournament={tournament} onSelect={(cardKey) => send({ type: 'selectCard', cardKey })} />
         ) : (
           <p className="muted">ブロックを選ぶと、そのブロックのカードが並びます</p>
         )}
@@ -235,26 +236,26 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
         </div>
       </section>
 
-      <GraphicUrl table={table} />
+      <GraphicUrl station={station} />
 
       <section className="section">
         <h2>履歴</h2>
-        <Logs entries={tableLogs?.[String(table)] ?? []} />
+        <Logs entries={stationLogs?.[String(station)] ?? []} />
       </section>
     </>
   );
 }
 
 export function App() {
-  const tableCount = useMemo(() => bundleConfigSchema.parse(nodecg.bundleConfig).tableCount, []);
-  const fixedTable = useMemo(() => tableParam(), []);
-  const [table, setSelected] = useState(fixedTable ?? 1);
+  const stationNumbers = useMemo(() => streamStations(bundleConfigSchema.parse(nodecg.bundleConfig).streamStationCount), []);
+  const fixedStation = useMemo(() => stationParam(), []);
+  const [station, setSelected] = useState(fixedStation ?? 1);
 
-  if (table > tableCount) {
+  if (!stationNumbers.includes(station)) {
     return (
       <div className="app">
         <p className="error">
-          卓 {table} はありません。このサーバーの卓は 1 から {tableCount} までです。URL の table を確かめてください。
+          Station {station} は配信する Station ではありません。配信する Station は {stationNumbers.join(', ')} です。URL の station を確かめてください。
         </p>
       </div>
     );
@@ -262,16 +263,16 @@ export function App() {
 
   return (
     <div className="app">
-      {fixedTable === null && (
-        <nav className="table-tabs" role="tablist">
-          {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => (
-            <button key={n} role="tab" aria-selected={n === table} onClick={() => setSelected(n)}>
-              卓 {n}
+      {fixedStation === null && (
+        <nav className="station-tabs" role="tablist">
+          {stationNumbers.map((n) => (
+            <button key={n} role="tab" aria-selected={n === station} onClick={() => setSelected(n)}>
+              Station {n}
             </button>
           ))}
         </nav>
       )}
-      <TablePanel key={table} table={table} source={fixedTable === null ? 'dashboard' : 'table'} />
+      <StationPanel key={station} station={station} source={fixedStation === null ? 'dashboard' : 'station'} />
     </div>
   );
 }

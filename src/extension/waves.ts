@@ -1,18 +1,17 @@
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
 import { buildDefaultWaves, clearChangedReflections, pruneWaves, setAssignment, syncWaves } from '../domain/waves';
-import type { BundleConfig, Tournament, WavePlan } from '../schemas';
+import type { Tournament, WavePlan } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
-import type { TableStore } from './tables';
+import type { StationStore } from './stations';
 import type { TeamService } from './teams';
 
-export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService, config: BundleConfig) {
+export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamService, stations: number[]) {
   const log = new nodecg.Logger('spgo-auto:waves');
   const tournament = nodecg.Replicant('tournament');
   const wavePlan = nodecg.Replicant('wavePlan');
   const settings = nodecg.Replicant('settings');
-  const { tableCount } = config;
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [], reflected: {} });
@@ -24,8 +23,8 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
     const { blocks } = currentTournament();
     if (blocks.length === 0 && !reset) return;
     const { waves, rebuilt } = reset
-      ? { waves: buildDefaultWaves(blocks, tableCount), rebuilt: true }
-      : syncWaves(plan.waves, blocks, tableCount);
+      ? { waves: buildDefaultWaves(blocks, stations), rebuilt: true }
+      : syncWaves(plan.waves, blocks, stations);
     const reflected = rebuilt
       ? {}
       : waves.reduce((kept, wave, index) => clearChangedReflections(kept, index, plan.waves[index], wave), plan.reflected);
@@ -80,17 +79,17 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
     switch (command.type) {
       case 'setAssignment': {
         const known = command.blockId === null || blocks.some((b) => b.id === command.blockId);
-        if (!plan.waves[command.wave] || command.table > tableCount || !known) {
+        if (!plan.waves[command.wave] || !stations.includes(command.station) || !known) {
           fail('割り当て先が見つかりません');
           return;
         }
-        const waves = setAssignment(plan.waves, command.wave, command.table, command.blockId);
+        const waves = setAssignment(plan.waves, command.wave, command.station, command.blockId);
         const reflected = clearChangedReflections(plan.reflected, command.wave, plan.waves[command.wave], waves[command.wave]);
         wavePlan.value = { waves, reflected };
         break;
       }
       case 'addWave': {
-        const [empty] = pruneWaves([{ name: `WAVE ${plan.waves.length + 1}`, assignments: {} }], blocks, tableCount);
+        const [empty] = pruneWaves([{ name: `WAVE ${plan.waves.length + 1}`, assignments: {} }], blocks, stations);
         wavePlan.value = { ...plan, waves: [...plan.waves, empty] };
         break;
       }
@@ -100,8 +99,8 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
           return;
         }
         const reflected = Object.fromEntries(
-          Object.entries(plan.reflected).map(([table, index]) => [
-            table,
+          Object.entries(plan.reflected).map(([station, index]) => [
+            station,
             index === null || index === command.wave ? null : index > command.wave ? index - 1 : index,
           ]),
         );
@@ -113,14 +112,14 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
         break;
       case 'reflect': {
         const wave = plan.waves[command.wave];
-        const tables = command.tables.filter((table) => table <= tableCount);
-        if (!wave || tables.length === 0) {
-          fail('反映する WAVE か卓が見つかりません');
+        const targets = command.stations.filter((station) => stations.includes(station));
+        if (!wave || targets.length === 0) {
+          fail('反映する WAVE か Station が見つかりません');
           return;
         }
-        for (const table of tables) {
-          store.reflectWave(table, wave.name, wave.assignments[String(table)] ?? null);
-          plan.reflected[String(table)] = command.wave;
+        for (const station of targets) {
+          store.reflectWave(station, wave.name, wave.assignments[String(station)] ?? null);
+          plan.reflected[String(station)] = command.wave;
         }
         wavePlan.value = plan;
         break;

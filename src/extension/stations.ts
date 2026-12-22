@@ -1,0 +1,121 @@
+import { stationCommandMessageSchema } from '../domain/commands';
+import type { Side } from '../domain/commands';
+import {
+  applyCommand,
+  applyDetection,
+  assignBlock,
+  clearBlock,
+  describeCard,
+  emptyStation,
+  reevaluate,
+  tick,
+  type CommandContext,
+} from '../domain/stationState';
+import { DEFAULT_SETTINGS } from '../schemas';
+import type { LogSource, Settings, StationState, Tournament } from '../schemas';
+import type { NodeCG } from './nodecg';
+
+const MAX_LOG_ENTRIES = 50;
+const TICK_INTERVAL_MS = 1000;
+
+export type StationStore = {
+  detect(station: number, side: Side): { accepted: true } | { accepted: false; reason: string };
+  reflectWave(station: number, waveName: string, blockId: string | null): void;
+  reevaluateAll(): void;
+};
+
+export function setupStations(nodecg: NodeCG, stationNumbers: number[]): StationStore {
+  const tournament = nodecg.Replicant('tournament');
+  const settings = nodecg.Replicant('settings');
+  const stations = nodecg.Replicant('stations');
+  const stationLogs = nodecg.Replicant('stationLogs');
+
+  const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  const currentSettings = (): Settings => snapshot(settings.value ?? DEFAULT_SETTINGS);
+  const currentTournament = (): Tournament =>
+    snapshot(tournament.value ?? { teams: {}, blocks: [], fetchedAt: null });
+  const currentStation = (station: number): StationState =>
+    snapshot(stations.value?.[String(station)] ?? emptyStation());
+
+  const context = (): CommandContext => ({
+    tournament: currentTournament(),
+    settings: currentSettings(),
+    now: Date.now(),
+  });
+
+  const initial = snapshot(stations.value ?? {});
+  for (const station of stationNumbers) {
+    initial[String(station)] ??= emptyStation();
+  }
+  stations.value = initial;
+
+  const save = (station: number, state: StationState) => {
+    stations.value![String(station)] = snapshot(state);
+  };
+
+  const log = (station: number, source: LogSource, message: string) => {
+    const key = String(station);
+    const entries = snapshot(stationLogs.value?.[key] ?? []);
+    entries.push({ at: Date.now(), source, message });
+    stationLogs.value![key] = entries.slice(-MAX_LOG_ENTRIES);
+  };
+
+  nodecg.listenFor('stationCommand', (data, ack) => {
+    const succeed = () => {
+      if (ack && !ack.handled) ack(null, null);
+    };
+    const fail = (error: string) => {
+      if (ack && !ack.handled) ack(error);
+    };
+    const parsed = stationCommandMessageSchema.safeParse(data);
+    if (!parsed.success || !stationNumbers.includes(parsed.data.station)) {
+      fail('操作の内容が正しくありません');
+      return;
+    }
+    const { station, source, command } = parsed.data;
+    const result = applyCommand(currentStation(station), command, context());
+    if (!result.ok) {
+      fail(result.error);
+      return;
+    }
+    save(station, result.station);
+    log(station, source, result.message);
+    succeed();
+  });
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const station of stationNumbers) {
+      const next = tick(currentStation(station), now);
+      if (next) {
+        save(station, next);
+        log(station, 'auto', next.current ? '決着後の保持時間が過ぎたので次の試合へ' : '最後の試合が終わったので空表示に');
+      }
+    }
+  }, TICK_INTERVAL_MS);
+
+  return {
+    detect(station, side) {
+      const result = applyDetection(currentStation(station), side, context());
+      if (result.accepted) save(station, result.station);
+      log(station, 'detection', result.message);
+      return result.accepted ? { accepted: true } : { accepted: false, reason: result.reason };
+    },
+    reflectWave(station, waveName, blockId) {
+      const { tournament: current, settings: currentValues } = context();
+      const block = blockId === null ? undefined : current.blocks.find((b) => b.id === blockId);
+      const next = block ? assignBlock(currentStation(station), block, currentValues) : clearBlock(currentStation(station));
+      save(station, next);
+      const detail = block ? `ブロック ${block.name}、${describeCard(next, current)}` : '割り当てなし';
+      log(station, 'wave', `${waveName} を反映(${detail})`);
+    },
+    reevaluateAll() {
+      for (const station of stationNumbers) {
+        const next = reevaluate(currentStation(station), context());
+        if (!next) continue;
+        save(station, next);
+        log(station, 'auto', next.advanceAt !== null ? '先取数の変更で決着' : '先取数の変更で決着を取り消し');
+      }
+    },
+  };
+}

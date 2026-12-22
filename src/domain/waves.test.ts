@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../schemas';
-import { applyCommand, assignBlock, emptyTable } from './tableState';
+import { streamStations } from './stationNumbers';
+import { applyCommand, assignBlock, emptyStation } from './stationState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import {
   buildDefaultWaves,
@@ -17,69 +18,72 @@ function blocks(count: number, wave: (index: number) => string | null = () => nu
   return Array.from({ length: count }, (_, i) => ({ ...makeBlock(`b${i + 1}`, 4), wave: wave(i) }));
 }
 
+const TWO = [1, 3];
+const THREE = [1, 3, 5];
+
 describe('buildDefaultWaves', () => {
-  it('start.gg に WAVE がなければ、並び順に卓数ずつ区切って卓 1 から割り当てる', () => {
-    const waves = buildDefaultWaves(blocks(5), 2);
+  it('start.gg に WAVE がなければ、並び順に Station の数ずつ区切って Station 1 から割り当てる', () => {
+    const waves = buildDefaultWaves(blocks(5), TWO);
     expect(waves.map((w) => w.name)).toEqual(['WAVE 1', 'WAVE 2', 'WAVE 3']);
-    expect(waves[0].assignments).toEqual({ '1': 'b1', '2': 'b2' });
-    expect(waves[2].assignments).toEqual({ '1': 'b5', '2': null });
+    expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b2' });
+    expect(waves[2].assignments).toEqual({ '1': 'b5', '3': null });
   });
 
   it('start.gg に WAVE があれば、それで区切る', () => {
-    const waves = buildDefaultWaves(blocks(4, (i) => (i < 3 ? 'A' : 'B')), 2);
+    const waves = buildDefaultWaves(blocks(4, (i) => (i < 3 ? 'A' : 'B')), TWO);
     expect(waves.map((w) => w.name)).toEqual(['WAVE A', 'WAVE B']);
-    expect(waves[0].assignments).toEqual({ '1': 'b1', '2': 'b2' });
-    expect(waves[1].assignments).toEqual({ '1': 'b4', '2': null });
+    expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b2' });
+    expect(waves[1].assignments).toEqual({ '1': 'b4', '3': null });
   });
 
-  it('卓より多いブロックは、どの卓にも割り当てない', () => {
+  it('Station より多いブロックは、どの Station にも割り当てない', () => {
     const all = blocks(4, () => 'A');
-    const waves = buildDefaultWaves(all, 2);
+    const waves = buildDefaultWaves(all, TWO);
     expect(unassignedBlocks(waves, all).map((b) => b.id)).toEqual(['b3', 'b4']);
   });
 
   it('ブロックがなければ WAVE を作らない', () => {
-    expect(buildDefaultWaves([], 16)).toEqual([]);
+    expect(buildDefaultWaves([], streamStations(16))).toEqual([]);
   });
 });
 
 describe('割り当ての編集', () => {
-  it('同じ WAVE で別の卓に割り当て済みのブロックを選ぶと、元の卓から外す', () => {
-    const waves = setAssignment(buildDefaultWaves(blocks(4), 2), 0, 2, 'b1');
-    expect(waves[0].assignments).toEqual({ '1': null, '2': 'b1' });
-    expect(waves[1].assignments).toEqual({ '1': 'b3', '2': 'b4' });
+  it('同じ WAVE で別の Station に割り当て済みのブロックを選ぶと、元の Station から外す', () => {
+    const waves = setAssignment(buildDefaultWaves(blocks(4), TWO), 0, 3, 'b1');
+    expect(waves[0].assignments).toEqual({ '1': null, '3': 'b1' });
+    expect(waves[1].assignments).toEqual({ '1': 'b3', '3': 'b4' });
   });
 
   it('割り当てを外せる', () => {
-    expect(setAssignment(buildDefaultWaves(blocks(2), 2), 0, 1, null)[0].assignments).toEqual({ '1': null, '2': 'b2' });
+    expect(setAssignment(buildDefaultWaves(blocks(2), TWO), 0, 1, null)[0].assignments).toEqual({ '1': null, '3': 'b2' });
   });
 
-  it('再取得でなくなったブロックの割り当てを外し、卓数の変更にも合わせる', () => {
+  it('再取得でなくなったブロックの割り当てを外し、Station の数の変更にも合わせる', () => {
     const all = blocks(4);
-    const waves = pruneWaves(buildDefaultWaves(all, 2), all.slice(1), 3);
-    expect(waves[0].assignments).toEqual({ '1': null, '2': 'b2', '3': null });
+    const waves = pruneWaves(buildDefaultWaves(all, TWO), all.slice(1), THREE);
+    expect(waves[0].assignments).toEqual({ '1': null, '3': 'b2', '5': null });
   });
 
-  it('反映済みの WAVE で割り当てが変わった卓は、未反映に戻す', () => {
-    const before = buildDefaultWaves(blocks(6), 3);
-    const after = setAssignment(before, 0, 2, 'b1');
-    const reflected = { '1': 0, '2': 0, '3': 0 };
-    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': null, '2': null, '3': 0 });
+  it('反映済みの WAVE で割り当てが変わった Station は、未反映に戻す', () => {
+    const before = buildDefaultWaves(blocks(6), THREE);
+    const after = setAssignment(before, 0, 3, 'b1');
+    const reflected = { '1': 0, '3': 0, '5': 0 };
+    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': null, '3': null, '5': 0 });
   });
 
-  it('別の WAVE を反映している卓は、割り当てが変わってもそのままにする', () => {
-    const before = buildDefaultWaves(blocks(6), 3);
+  it('別の WAVE を反映している Station は、割り当てが変わってもそのままにする', () => {
+    const before = buildDefaultWaves(blocks(6), THREE);
     const after = setAssignment(before, 1, 1, null);
-    const reflected = { '1': 0, '2': 1, '3': null };
+    const reflected = { '1': 0, '3': 1, '5': null };
     expect(clearChangedReflections(reflected, 1, before[1], after[1])).toEqual(reflected);
   });
 });
 
 describe('hasAssignments', () => {
-  it('どの卓にもブロックがない割り当て表を見分ける', () => {
+  it('どの Station にもブロックがない割り当て表を見分ける', () => {
     const all = blocks(2);
-    expect(hasAssignments(buildDefaultWaves(all, 2))).toBe(true);
-    expect(hasAssignments(pruneWaves(buildDefaultWaves(all, 2), [], 2))).toBe(false);
+    expect(hasAssignments(buildDefaultWaves(all, TWO))).toBe(true);
+    expect(hasAssignments(pruneWaves(buildDefaultWaves(all, TWO), [], TWO))).toBe(false);
     expect(hasAssignments([])).toBe(false);
   });
 });
@@ -87,52 +91,52 @@ describe('hasAssignments', () => {
 describe('syncWaves', () => {
   it('取得し直しても、編集した割り当てを残す', () => {
     const all = blocks(4);
-    const edited = setAssignment(buildDefaultWaves(all, 2), 0, 1, null);
-    expect(syncWaves(edited, all, 2)).toEqual({ waves: edited, rebuilt: false });
+    const edited = setAssignment(buildDefaultWaves(all, TWO), 0, 1, null);
+    expect(syncWaves(edited, all, TWO)).toEqual({ waves: edited, rebuilt: false });
   });
 
   it('別の大会に切り替わって割り当てが 1 つも残らなければ、初期値から作り直す', () => {
-    const previous = buildDefaultWaves(blocks(2), 2);
+    const previous = buildDefaultWaves(blocks(2), TWO);
     const next = blocks(4).map((block) => ({ ...block, id: `new-${block.id}` }));
-    const synced = syncWaves(previous, next, 2);
+    const synced = syncWaves(previous, next, TWO);
     expect(synced.rebuilt).toBe(true);
     expect(synced.waves.map((w) => w.assignments)).toEqual([
-      { '1': 'new-b1', '2': 'new-b2' },
-      { '1': 'new-b3', '2': 'new-b4' },
+      { '1': 'new-b1', '3': 'new-b2' },
+      { '1': 'new-b3', '3': 'new-b4' },
     ]);
   });
 
   it('WAVE がまだなければ、初期値から作る', () => {
-    expect(syncWaves([], blocks(2), 2).waves).toHaveLength(1);
+    expect(syncWaves([], blocks(2), TWO).waves).toHaveLength(1);
   });
 });
 
 describe('isInProgress', () => {
   const block = makeBlock('b', 4);
   const ctx = { tournament: makeTournament([block]), settings: makeSettings(), now: 0 };
-  const win = (table: ReturnType<typeof emptyTable>) => {
-    const result = applyCommand(table, { type: 'adjustWin', side: 'alpha', delta: 1 }, ctx);
+  const win = (station: ReturnType<typeof emptyStation>) => {
+    const result = applyCommand(station, { type: 'adjustWin', side: 'alpha', delta: 1 }, ctx);
     if (!result.ok) throw new Error(result.error);
-    return result.table;
+    return result.station;
   };
 
-  it('カードがない卓は進行中ではない', () => {
-    expect(isInProgress(emptyTable(), 2)).toBe(false);
+  it('カードがない Station は進行中ではない', () => {
+    expect(isInProgress(emptyStation(), 2)).toBe(false);
     expect(isInProgress(undefined, 2)).toBe(false);
   });
 
-  it('決着していないカードがある卓は進行中', () => {
-    expect(isInProgress(assignBlock(emptyTable(), block, makeSettings()), 2)).toBe(true);
+  it('決着していないカードがある Station は進行中', () => {
+    expect(isInProgress(assignBlock(emptyStation(), block, makeSettings()), 2)).toBe(true);
   });
 
   it('決着していても、後ろに配信カードが残っていれば進行中', () => {
-    const decided = win(win(assignBlock(emptyTable(), block, makeSettings())));
+    const decided = win(win(assignBlock(emptyStation(), block, makeSettings())));
     expect(isInProgress(decided, 2)).toBe(true);
   });
 
   it('最後の配信カードが決着していれば進行中ではない', () => {
-    let table = assignBlock(emptyTable(), block, makeSettings());
-    table = { ...table, cursor: 2, current: table.sequence[2] };
-    expect(isInProgress(win(win(table)), 2)).toBe(false);
+    let station = assignBlock(emptyStation(), block, makeSettings());
+    station = { ...station, cursor: 2, current: station.sequence[2] };
+    expect(isInProgress(win(win(station)), 2)).toBe(false);
   });
 });

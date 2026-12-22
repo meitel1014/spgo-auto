@@ -1,30 +1,30 @@
-import type { Block, TableState, Wave } from '../schemas';
-import { currentCard, isDecided } from './tableState';
+import type { Block, StationState, Wave } from '../schemas';
+import { currentCard, isDecided } from './stationState';
 
-function emptyAssignments(tableCount: number): Record<string, string | null> {
-  return Object.fromEntries(Array.from({ length: tableCount }, (_, i) => [String(i + 1), null]));
+function emptyAssignments(stations: number[]): Record<string, string | null> {
+  return Object.fromEntries(stations.map((station) => [String(station), null]));
 }
 
-function waveOf(name: string, blocks: Block[], tableCount: number): Wave {
-  const assignments = emptyAssignments(tableCount);
-  blocks.slice(0, tableCount).forEach((block, i) => {
-    assignments[String(i + 1)] = block.id;
+function waveOf(name: string, blocks: Block[], stations: number[]): Wave {
+  const assignments = emptyAssignments(stations);
+  blocks.slice(0, stations.length).forEach((block, i) => {
+    assignments[String(stations[i])] = block.id;
   });
   return { name, assignments };
 }
 
-export function buildDefaultWaves(blocks: Block[], tableCount: number): Wave[] {
+export function buildDefaultWaves(blocks: Block[], stations: number[]): Wave[] {
   if (blocks.length === 0) return [];
   if (blocks.every((block) => block.wave !== null)) {
     const groups = new Map<string, Block[]>();
     for (const block of blocks) {
       groups.set(block.wave!, [...(groups.get(block.wave!) ?? []), block]);
     }
-    return [...groups].map(([identifier, members]) => waveOf(`WAVE ${identifier}`, members, tableCount));
+    return [...groups].map(([identifier, members]) => waveOf(`WAVE ${identifier}`, members, stations));
   }
   const waves: Wave[] = [];
-  for (let start = 0; start < blocks.length; start += tableCount) {
-    waves.push(waveOf(`WAVE ${waves.length + 1}`, blocks.slice(start, start + tableCount), tableCount));
+  for (let start = 0; start < blocks.length; start += stations.length) {
+    waves.push(waveOf(`WAVE ${waves.length + 1}`, blocks.slice(start, start + stations.length), stations));
   }
   return waves;
 }
@@ -33,13 +33,13 @@ export function hasAssignments(waves: Wave[]): boolean {
   return waves.some((wave) => Object.values(wave.assignments).some((blockId) => blockId !== null));
 }
 
-export function pruneWaves(waves: Wave[], blocks: Block[], tableCount: number): Wave[] {
+export function pruneWaves(waves: Wave[], blocks: Block[], stations: number[]): Wave[] {
   const known = new Set(blocks.map((block) => block.id));
   return waves.map((wave) => {
-    const assignments = emptyAssignments(tableCount);
-    for (const table of Object.keys(assignments)) {
-      const blockId = wave.assignments[table] ?? null;
-      assignments[table] = blockId !== null && known.has(blockId) ? blockId : null;
+    const assignments = emptyAssignments(stations);
+    for (const station of Object.keys(assignments)) {
+      const blockId = wave.assignments[station] ?? null;
+      assignments[station] = blockId !== null && known.has(blockId) ? blockId : null;
     }
     return { ...wave, assignments };
   });
@@ -48,14 +48,14 @@ export function pruneWaves(waves: Wave[], blocks: Block[], tableCount: number): 
 export function syncWaves(
   waves: Wave[],
   blocks: Block[],
-  tableCount: number,
+  stations: number[],
 ): { waves: Wave[]; rebuilt: boolean } {
-  const pruned = pruneWaves(waves, blocks, tableCount);
+  const pruned = pruneWaves(waves, blocks, stations);
   if (hasAssignments(pruned)) return { waves: pruned, rebuilt: false };
-  return { waves: buildDefaultWaves(blocks, tableCount), rebuilt: true };
+  return { waves: buildDefaultWaves(blocks, stations), rebuilt: true };
 }
 
-export function setAssignment(waves: Wave[], waveIndex: number, table: number, blockId: string | null): Wave[] {
+export function setAssignment(waves: Wave[], waveIndex: number, station: number, blockId: string | null): Wave[] {
   return waves.map((wave, index) => {
     if (index !== waveIndex) return wave;
     const assignments = { ...wave.assignments };
@@ -64,7 +64,7 @@ export function setAssignment(waves: Wave[], waveIndex: number, table: number, b
         if (assignments[key] === blockId) assignments[key] = null;
       }
     }
-    assignments[String(table)] = blockId;
+    assignments[String(station)] = blockId;
     return { ...wave, assignments };
   });
 }
@@ -76,9 +76,9 @@ export function clearChangedReflections(
   after: Wave,
 ): Record<string, number | null> {
   return Object.fromEntries(
-    Object.entries(reflected).map(([table, index]) => {
-      const changed = (before.assignments[table] ?? null) !== (after.assignments[table] ?? null);
-      return [table, index === waveIndex && changed ? null : index];
+    Object.entries(reflected).map(([station, index]) => {
+      const changed = (before.assignments[station] ?? null) !== (after.assignments[station] ?? null);
+      return [station, index === waveIndex && changed ? null : index];
     }),
   );
 }
@@ -88,9 +88,9 @@ export function unassignedBlocks(waves: Wave[], blocks: Block[]): Block[] {
   return blocks.filter((block) => !assigned.has(block.id));
 }
 
-export function isInProgress(table: TableState | undefined, winTarget: number): boolean {
-  if (!table) return false;
-  const card = currentCard(table);
+export function isInProgress(station: StationState | undefined, winTarget: number): boolean {
+  if (!station) return false;
+  const card = currentCard(station);
   if (!card) return false;
-  return !isDecided(card, winTarget) || table.cursor < table.sequence.length - 1;
+  return !isDecided(card, winTarget) || station.cursor < station.sequence.length - 1;
 }

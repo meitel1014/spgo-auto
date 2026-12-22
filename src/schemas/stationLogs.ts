@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const logSourceSchema = z.enum(['table', 'dashboard', 'detection', 'auto', 'wave']);
+export const logSourceSchema = z.enum(['station', 'dashboard', 'detection', 'auto', 'wave']);
 
 export const logEntrySchema = z.object({
   at: z.number(),
@@ -8,8 +8,8 @@ export const logEntrySchema = z.object({
   message: z.string(),
 });
 
-export const tableLogsSchema = z.record(z.array(logEntrySchema)).default({});
+export const stationLogsSchema = z.record(z.array(logEntrySchema)).default({});
 
 export type LogSource = z.infer<typeof logSourceSchema>;
 export type LogEntry = z.infer<typeof logEntrySchema>;
-export type TableLogs = z.infer<typeof tableLogsSchema>;
+export type StationLogs = z.infer<typeof stationLogsSchema>;

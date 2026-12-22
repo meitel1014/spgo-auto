@@ -1,14 +1,14 @@
-import type { TableCommandMessage } from '../domain/commands';
+import type { StationCommandMessage } from '../domain/commands';
 import type { SettingsPatch, TeamOverride } from '../domain/settingsCommands';
 import type { WaveCommand } from '../domain/waveCommands';
 
 export type FetchSummary = { blocks: number; teams: number; fallbackBlocks: number };
 
 export type MessageMap = {
-  tableCommand: { data: TableCommandMessage; result: null; error: string };
+  stationCommand: { data: StationCommandMessage; result: null; error: string };
   waveCommand: { data: WaveCommand; result: null; error: string };
   fetchTournament: { result: FetchSummary; error: string };
-  graphicHeartbeat: { data: { table: number } };
+  graphicHeartbeat: { data: { station: number } };
   updateSettings: { data: SettingsPatch; result: null; error: string };
   reloadSheet: { result: null; error: string };
   setTeamOverride: { data: TeamOverride; result: null; error: string };
