@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
-import { graphicUrl } from '@/browser/utils/graphicUrl';
+import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
 import { tableParam } from '@/browser/utils/tableParam';
 import type { Side, TableCommand, TableCommandMessage } from '@/domain/commands';
 import { winTargetOf } from '@/domain/tableState';
@@ -118,7 +118,7 @@ function GraphicUrl({ table }: { table: number }) {
       </div>
       <p className="muted">
         幅 1920、高さ 1080 のブラウザーソースに設定します。
-        {window.token && ' ログイン用のキーを含むので、配信画面や公開の場所に映さないでください。'}
+        {loginKey() && ' ログイン用のキーを含むので、配信画面や公開の場所に映さないでください。'}
       </p>
     </section>
   );
@@ -248,8 +248,17 @@ function TablePanel({ table, source }: { table: number; source: TableCommandMess
 export function App() {
   const tableCount = useMemo(() => bundleConfigSchema.parse(nodecg.bundleConfig).tableCount, []);
   const fixedTable = useMemo(() => tableParam(), []);
-  const [selected, setSelected] = useState(fixedTable ?? 1);
-  const table = Math.min(selected, tableCount);
+  const [table, setSelected] = useState(fixedTable ?? 1);
+
+  if (table > tableCount) {
+    return (
+      <div className="app">
+        <p className="error">
+          卓 {table} はありません。このサーバーの卓は 1 から {tableCount} までです。URL の table を確かめてください。
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
