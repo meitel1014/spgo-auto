@@ -34,4 +34,4 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信卓ごとの対戦
 
 ## 設定がないときの動き
 
-`cfg/spgo-auto.json` がなければ 16 卓で起動し、start.gg の設定がないのでサンプルのブロックを読み込む。`cfg-example/spgo-auto.json` を `cfg/` に写すと、SplashGo! #14 の実データを start.gg から読める。
+`cfg/spgo-auto.json` がなければ 16 卓で起動する。「設定」の start.gg の URL が空で大会データもないときは、サンプルのブロックを読み込む。実データで試すときは、「設定」に `https://www.start.gg/tournament/splashgo-14/event/turf-war` を保存し、「中央管理」で取得する。
