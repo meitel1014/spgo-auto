@@ -51,7 +51,7 @@ function FetchSection({ enabled, tournament }: { enabled: boolean; tournament: T
           {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} 取得)` : ''}
         </span>
       </div>
-      {!enabled && <p className="muted">「設定」で start.gg の URL を指定すると取得できます。未設定の間はサンプルのブロックを使います</p>}
+      {!enabled && <p className="muted">「設定」で start.gg の URL を指定すると取得できます</p>}
       {message && <p className="ok">{message}</p>}
       {error && <p className="error">{error}</p>}
     </section>
