@@ -5,22 +5,14 @@
   max-width: 960px;
 }
 
-.station-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.station-tabs button[aria-selected='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0f172a;
-  font-weight: 700;
-}
-
 .station-title {
   font-size: 20px;
   font-weight: 700;
+}
+
+.station-title select {
+  font-weight: 700;
+  min-width: 4em;
 }
 
 .error {

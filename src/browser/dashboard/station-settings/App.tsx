@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
@@ -125,6 +125,20 @@ function GraphicUrl({ station }: { station: number }) {
   );
 }
 
+function StationHeader({ station, children }: { station: number; children: ReactNode }) {
+  const stations = useReplicant('stations');
+  const tournament = useReplicant('tournament');
+  const blockId = stations?.[String(station)]?.blockId;
+  const block = tournament?.blocks.find((b) => b.id === blockId);
+
+  return (
+    <div className="station-title">
+      {children}
+      <span className="muted"> {block ? `ブロック ${block.name}` : 'ブロック未割り当て'}</span>
+    </div>
+  );
+}
+
 function StationPanel({ station, source }: { station: number; source: StationCommandMessage['source'] }) {
   const stations = useReplicant('stations');
   const tournament = useReplicant('tournament');
@@ -156,10 +170,6 @@ function StationPanel({ station, source }: { station: number; source: StationCom
 
   return (
     <>
-      <div className="station-title">
-        Station {station}
-        <span className="muted"> {block ? `ブロック ${block.name}` : 'ブロック未割り当て'}</span>
-      </div>
       <div className="error">{error}</div>
 
       <section className="section">
@@ -263,15 +273,22 @@ export function App() {
 
   return (
     <div className="app">
-      {fixedStation === null && (
-        <nav className="station-tabs" role="tablist">
-          {stationNumbers.map((n) => (
-            <button key={n} role="tab" aria-selected={n === station} onClick={() => setSelected(n)}>
-              Station {n}
-            </button>
-          ))}
-        </nav>
-      )}
+      <StationHeader station={station}>
+        {fixedStation === null ? (
+          <label>
+            Station{' '}
+            <select value={station} onChange={(e) => setSelected(Number(e.target.value))}>
+              {stationNumbers.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          `Station ${station}`
+        )}
+      </StationHeader>
       <StationPanel key={station} station={station} source={fixedStation === null ? 'dashboard' : 'station'} />
     </div>
   );
