@@ -168,7 +168,9 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
   const { error, run } = useSender();
   const teams = Object.values(tournament.teams);
   const counts = teams.reduce<Record<string, number>>((acc, team) => ({ ...acc, [team.match]: (acc[team.match] ?? 0) + 1 }), {});
-  const visible = teams.filter((team) => showAll || team.match !== 'exact');
+  const teamEdits = useReplicant('teamEdits');
+  const isEdited = (team: Team) => Boolean(teamEdits?.[team.id]);
+  const visible = teams.filter((team) => showAll || team.match !== 'exact' || isEdited(team));
 
   const overrideValue = (team: Team): string => {
     if (!(team.id in sheetData.overrides)) return AUTO;
@@ -192,7 +194,9 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
         {teams.length} チーム中、一致 {counts.exact ?? 0}、推定 {(counts.normalized ?? 0) + (counts.similar ?? 0)}、手動 {counts.manual ?? 0}、
         <span className={counts.none ? 'warning' : ''}>対応なし {counts.none ?? 0}</span>
       </p>
-      <p className="muted">対応なしのチームは、start.gg のチーム名とゲーマータグで表示します。</p>
+      <p className="muted">
+        対応なしのチームは、start.gg のチーム名とゲーマータグで表示します。「各Station設定」で手動で修正したチームも、ここに出ます。
+      </p>
       <label>
         <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> 一致したチームも表示する
       </label>
@@ -212,7 +216,10 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
               <tr key={team.id}>
                 <td>{team.startggName}</td>
                 <td className={team.match === 'none' ? 'warning' : ''}>{MATCH_LABEL[team.match]}</td>
-                <td>{team.name}</td>
+                <td>
+                  {team.name}
+                  {isEdited(team) && <span className="muted">(手動で修正)</span>}
+                </td>
                 <td>
                   <select value={overrideValue(team)} onChange={(e) => change(team, e.target.value)}>
                     <option value={AUTO}>自動</option>

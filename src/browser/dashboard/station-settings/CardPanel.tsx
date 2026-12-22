@@ -1,0 +1,172 @@
+import './CardPanel.css';
+import { useState, type KeyboardEvent } from 'react';
+import { useReplicant } from '@/browser/hooks/useReplicant';
+import type { Side, StationCommand, StationCommandMessage } from '@/domain/commands';
+import { PLAYER_SLOTS, type TeamFieldEdit } from '@/domain/teamEdits';
+import type { SideView, StationView } from '@/domain/view';
+
+type Editing = { side: Side; field: 'name' } | { side: Side; field: 'player'; index: number };
+
+const SIDES: Side[] = ['alpha', 'bravo'];
+const SIDE_LABEL: Record<Side, string> = { alpha: 'アルファ', bravo: 'ブラボー' };
+
+function sameTarget(a: Editing | null, b: Editing): boolean {
+  if (!a || a.side !== b.side || a.field !== b.field) return false;
+  return a.field === 'name' || (b.field === 'player' && a.index === b.index);
+}
+
+export function CardPanel(props: {
+  station: number;
+  source: StationCommandMessage['source'];
+  view: StationView;
+  winTarget: number;
+  send: (command: StationCommand) => void;
+  onError: (message: string) => void;
+}) {
+  const { station, source, view, winTarget, send, onError } = props;
+  const teamEdits = useReplicant('teamEdits');
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [draft, setDraft] = useState('');
+
+  const sideView = (side: Side): SideView => (side === 'alpha' ? view.alpha : view.bravo);
+
+  const submit = (side: Side, edit: TeamFieldEdit) => {
+    onError('');
+    nodecg
+      .sendMessage('editTeam', { station, source, teamId: sideView(side).team.id, edit })
+      .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+  };
+
+  const toEdit = (target: Editing, value: string | null): TeamFieldEdit =>
+    target.field === 'name' ? { field: 'name', value } : { field: 'player', index: target.index, value };
+
+  const start = (target: Editing, current: string) => {
+    setEditing(target);
+    setDraft(current);
+  };
+
+  const save = (current: string) => {
+    if (!editing) return;
+    const value = draft.trim();
+    if (value !== current) submit(editing.side, toEdit(editing, value));
+    setEditing(null);
+  };
+
+  const cells = (side: Side, label: string, target: Editing, current: string, edited: boolean) => {
+    const active = sameTarget(editing, target);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') save(current);
+      if (e.key === 'Escape') setEditing(null);
+    };
+    return (
+      <>
+        <th className="card-row-label">{label}</th>
+        <td>
+          {active ? (
+            <input className="edit-input" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} autoFocus />
+          ) : (
+            <span className="field-value">
+              {current || <span className="muted">(空欄)</span>}
+              {edited && <span className="field-edited">手動</span>}
+            </span>
+          )}
+        </td>
+        <td className="action-cell">
+          {active ? (
+            <>
+              <button className="btn-sm btn-save" onClick={() => save(current)}>
+                保存
+              </button>
+              <button className="btn-sm btn-cancel" onClick={() => setEditing(null)}>
+                取消
+              </button>
+            </>
+          ) : (
+            <>
+              {edited && (
+                <button className="btn-sm btn-revert" onClick={() => submit(side, toEdit(target, null))}>
+                  戻す
+                </button>
+              )}
+              <button className="btn-sm btn-edit" onClick={() => start(target, current)}>
+                編集
+              </button>
+            </>
+          )}
+        </td>
+      </>
+    );
+  };
+
+  const row = (key: string, render: (side: Side) => React.ReactNode) => (
+    <tr key={key}>
+      {render('alpha')}
+      <td className="card-spacer" />
+      {render('bravo')}
+    </tr>
+  );
+
+  return (
+    <table className="card-table">
+      <colgroup>
+        {SIDES.map((side, i) => (
+          <SideColumns key={side} spacer={i === 0} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          <th colSpan={3} className="card-header alpha">
+            {SIDE_LABEL.alpha} <small>{view.alpha.team.startggName}</small>
+          </th>
+          <th className="card-spacer" />
+          <th colSpan={3} className="card-header bravo">
+            {SIDE_LABEL.bravo} <small>{view.bravo.team.startggName}</small>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {row('name', (side) => {
+          const { team } = sideView(side);
+          return cells(side, 'チーム名', { side, field: 'name' }, team.name, Boolean(teamEdits?.[team.id]?.name));
+        })}
+        {Array.from({ length: PLAYER_SLOTS }, (_, index) =>
+          row(`player-${index}`, (side) => {
+            const { team } = sideView(side);
+            const edited = Boolean(teamEdits?.[team.id]?.players[index]);
+            return cells(side, `プレイヤー${index + 1}`, { side, field: 'player', index }, team.players[index] ?? '', edited);
+          }),
+        )}
+        {row('wins', (side) => {
+          const { wins } = sideView(side);
+          return (
+            <>
+              <th className="card-row-label">本数</th>
+              <td colSpan={2}>
+                <div className="win-stepper">
+                  <button className="btn-sm btn-win" onClick={() => send({ type: 'adjustWin', side, delta: -1 })} disabled={wins <= 0}>
+                    −
+                  </button>
+                  <span className="win-count">{wins}</span>
+                  <button className="btn-sm btn-win" onClick={() => send({ type: 'adjustWin', side, delta: 1 })} disabled={wins >= winTarget}>
+                    ＋
+                  </button>
+                </div>
+              </td>
+            </>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function SideColumns({ spacer }: { spacer: boolean }) {
+  return (
+    <>
+      <col className="card-col-label" />
+      <col />
+      <col className="card-col-action" />
+      {spacer && <col className="card-col-spacer" />}
+    </>
+  );
+}

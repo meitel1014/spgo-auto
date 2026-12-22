@@ -1,5 +1,6 @@
 import type { StationCommandMessage } from '../domain/commands';
 import type { SettingsPatch, TeamOverride } from '../domain/settingsCommands';
+import type { TeamEditMessage } from '../domain/teamEdits';
 import type { WaveCommand } from '../domain/waveCommands';
 
 export type FetchSummary = { blocks: number; teams: number; fallbackBlocks: number };
@@ -12,4 +13,5 @@ export type MessageMap = {
   updateSettings: { data: SettingsPatch; result: null; error: string };
   reloadSheet: { result: null; error: string };
   setTeamOverride: { data: TeamOverride; result: null; error: string };
+  editTeam: { data: TeamEditMessage; result: null; error: string };
 };

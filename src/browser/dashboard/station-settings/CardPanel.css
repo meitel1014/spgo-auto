@@ -1,0 +1,136 @@
+.card-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.card-col-label {
+  width: 7em;
+}
+
+.card-col-action {
+  width: 9.5em;
+}
+
+.card-col-spacer {
+  width: 16px;
+}
+
+.card-header {
+  font-size: 20px;
+  font-weight: 700;
+  text-align: left;
+  padding: 0 0 8px;
+  border-bottom: 2px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.card-header.alpha {
+  color: var(--accent-alpha);
+  border-bottom-color: color-mix(in srgb, var(--accent-alpha) 40%, transparent);
+}
+
+.card-header.bravo {
+  color: var(--accent-bravo);
+  border-bottom-color: color-mix(in srgb, var(--accent-bravo) 40%, transparent);
+}
+
+.card-header small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.card-row-label {
+  text-align: left;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 8px 8px 8px 0;
+  white-space: nowrap;
+}
+
+.card-table td {
+  padding: 4px 0;
+  vertical-align: middle;
+}
+
+.card-table tbody tr + tr {
+  border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+
+.card-spacer {
+  padding: 0;
+}
+
+.field-value {
+  display: block;
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.field-edited {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.action-cell {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: 6px;
+}
+
+.edit-input {
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 15px;
+  background: var(--bg-input);
+  color: var(--text);
+  border: 1px solid var(--accent-alpha);
+  border-radius: 4px;
+  outline: none;
+}
+
+.btn-sm {
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.btn-sm + .btn-sm {
+  margin-left: 4px;
+}
+
+.btn-save {
+  border-color: #22c55e;
+  color: #22c55e;
+}
+
+.btn-edit,
+.btn-cancel,
+.btn-revert {
+  color: var(--text-muted);
+}
+
+.win-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.win-count {
+  display: inline-block;
+  min-width: 1.4em;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-win {
+  min-width: 32px;
+  font-size: 15px;
+}

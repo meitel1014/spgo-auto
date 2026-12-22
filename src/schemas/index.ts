@@ -21,3 +21,6 @@ export type { GraphicStatus } from './graphicStatus';
 
 export { sheetDataSchema, EMPTY_SHEET_DATA } from './sheetData';
 export type { SheetTeam, SheetData } from './sheetData';
+
+export { teamEditsSchema } from './teamEdits';
+export type { TeamEdit, TeamEdits } from './teamEdits';

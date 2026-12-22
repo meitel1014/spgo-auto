@@ -3,12 +3,13 @@ import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
 import { stationParam } from '@/browser/utils/stationParam';
-import type { Side, StationCommand, StationCommandMessage } from '@/domain/commands';
+import type { StationCommand, StationCommandMessage } from '@/domain/commands';
 import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
-import { resolveStationView, type SideView } from '@/domain/view';
+import { resolveStationView } from '@/domain/view';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
 import type { Block, LogEntry, LogSource, StationState, Tournament } from '@/schemas';
+import { CardPanel } from './CardPanel';
 
 const SOURCE_LABEL: Record<LogSource, string> = {
   station: 'Station',
@@ -20,31 +21,6 @@ const SOURCE_LABEL: Record<LogSource, string> = {
 
 function teamName(tournament: Tournament, teamId: string): string {
   return tournament.teams[teamId]?.name || teamId;
-}
-
-function SideRow(props: {
-  side: Side;
-  view: SideView;
-  winTarget: number;
-  onAdjust: (side: Side, delta: 1 | -1) => void;
-}) {
-  const { side, view, winTarget, onAdjust } = props;
-  return (
-    <div className="side-row">
-      <span className={`side-label ${side}`}>{side === 'alpha' ? 'アルファ' : 'ブラボー'}</span>
-      <div>
-        <div className="team-name">{view.team.name}</div>
-        <div className="players muted">{view.team.players.join(' / ')}</div>
-      </div>
-      <button onClick={() => onAdjust(side, -1)} disabled={view.wins <= 0}>
-        −1
-      </button>
-      <span className="wins">{view.wins}</span>
-      <button onClick={() => onAdjust(side, 1)} disabled={view.wins >= winTarget}>
-        +1
-      </button>
-    </div>
-  );
 }
 
 function CardList(props: {
@@ -175,10 +151,7 @@ function StationPanel({ station, source }: { station: number; source: StationCom
       <section className="section">
         <h2>現在のカード</h2>
         {view ? (
-          <>
-            <SideRow side="alpha" view={view.alpha} winTarget={winTarget} onAdjust={(side, delta) => send({ type: 'adjustWin', side, delta })} />
-            <SideRow side="bravo" view={view.bravo} winTarget={winTarget} onAdjust={(side, delta) => send({ type: 'adjustWin', side, delta })} />
-          </>
+          <CardPanel key={view.cardKey} station={station} source={source} view={view} winTarget={winTarget} send={send} onError={setError} />
         ) : (
           <p className="muted">カードなし(グラフィックは空表示)</p>
         )}

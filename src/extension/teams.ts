@@ -1,5 +1,6 @@
 import { settingsPatchSchema, teamOverrideSchema } from '../domain/settingsCommands';
 import { parseStartggUrl } from '../domain/startggUrl';
+import { applyTeamEdits, setTeamEdit, teamEditMessageSchema } from '../domain/teamEdits';
 import { applySheet } from '../domain/teamMatching';
 import { DEFAULT_SETTINGS, EMPTY_SHEET_DATA } from '../schemas';
 import type { Settings, SheetData, Tournament } from '../schemas';
@@ -16,6 +17,7 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
   const tournament = nodecg.Replicant('tournament');
   const settings = nodecg.Replicant('settings');
   const sheetData = nodecg.Replicant('sheetData');
+  const teamEdits = nodecg.Replicant('teamEdits');
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentSettings = (): Settings => snapshot(settings.value ?? DEFAULT_SETTINGS);
@@ -41,7 +43,7 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
 
   const apply = (base: Tournament): Tournament => {
     const { teams, overrides } = currentSheet();
-    return applySheet(base, teams, overrides);
+    return applyTeamEdits(applySheet(base, teams, overrides), snapshot(teamEdits.value ?? {}));
   };
 
   const reapply = () => {
@@ -71,6 +73,27 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     else sheet.overrides[command.teamId] = command.mode === 'none' ? null : command.sheetName;
     sheetData.value = sheet;
     reapply();
+    if (ack && !ack.handled) ack(null, null);
+  });
+
+  nodecg.listenFor('editTeam', (data, ack) => {
+    const parsed = teamEditMessageSchema.safeParse(data);
+    const before = parsed.success ? tournament.value?.teams[parsed.data.teamId] : undefined;
+    if (!parsed.success || !before) {
+      if (ack && !ack.handled) ack('チームが見つかりません');
+      return;
+    }
+    const { station, source, teamId, edit } = parsed.data;
+    const label = edit.field === 'name' ? 'チーム名' : `プレイヤー${edit.index + 1}`;
+    const oldValue = edit.field === 'name' ? before.name : (before.players[edit.index] ?? '');
+    teamEdits.value = setTeamEdit(snapshot(teamEdits.value ?? {}), teamId, edit);
+    reapply();
+    const after = tournament.value?.teams[teamId];
+    const newValue = edit.field === 'name' ? (after?.name ?? '') : (after?.players[edit.index] ?? '');
+    if (newValue !== oldValue) {
+      const action = edit.value?.trim() ? '変更' : '自動の値に戻す';
+      store.note(station, source, `${before.startggName} の${label}を${action}(${oldValue || '空欄'} → ${newValue || '空欄'})`);
+    }
     if (ack && !ack.handled) ack(null, null);
   });
 
