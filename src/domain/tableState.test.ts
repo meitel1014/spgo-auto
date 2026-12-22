@@ -62,6 +62,33 @@ describe('ブロックの割り当て', () => {
   });
 });
 
+describe('再取得でカードのチームが変わったとき', () => {
+  const withTeams = (teamIds: [string, string]) => ({
+    ...block,
+    cards: block.cards.map((card) => (card.key === 'b:E' ? { ...card, teamIds } : card)),
+  });
+
+  it('ブロックを割り当て直すと、前のチームのスコアを持ち越さない', () => {
+    const table = assignBlock(run(assigned(), alphaWin), withTeams(['b-1', 'b-3']), makeSettings());
+    expect(names(table)).toEqual(['b-1', 'b-3']);
+    expect(score(table)).toEqual([0, 0]);
+  });
+
+  it('カードを選び直しても、前のチームのスコアを持ち越さない', () => {
+    const reseeded = makeTournament([withTeams(['b-1', 'b-3']), other]);
+    let table = run(run(assigned(), alphaWin), { type: 'step', direction: 'next' });
+    table = run(table, { type: 'selectCard', cardKey: 'b:E' }, context({ tournament: reseeded }));
+    expect(names(table)).toEqual(['b-1', 'b-3']);
+    expect(score(table)).toEqual([0, 0]);
+  });
+
+  it('枠の上下が入れ替わっただけなら、表示とスコアを残す', () => {
+    const table = assignBlock(run(assigned(), alphaWin), withTeams(['b-2', 'b-1']), makeSettings());
+    expect(names(table)).toEqual(['b-1', 'b-2']);
+    expect(score(table)).toEqual([1, 0]);
+  });
+});
+
 describe('勝利数の増減', () => {
   it('先取数に達したら決着し、保持時間のあと次のカードへ進む', () => {
     let table = run(assigned(), alphaWin);

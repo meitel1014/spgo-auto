@@ -45,6 +45,14 @@ function newCardState(teamIds: [string, string], blockId: string | null): CardSt
   return { teamIds, blockId, swapped: false, wins: [0, 0] };
 }
 
+function hasSameTeams(card: CardState, teamIds: [string, string]): boolean {
+  return teamIds.every((teamId) => card.teamIds.includes(teamId));
+}
+
+function cardStateFor(existing: CardState | undefined, teamIds: [string, string], blockId: string | null): CardState {
+  return existing && hasSameTeams(existing, teamIds) ? existing : newCardState(teamIds, blockId);
+}
+
 function show(table: TableState, current: string | null, cursor: number): TableState {
   return { ...table, current, cursor, advanceAt: null };
 }
@@ -52,7 +60,7 @@ function show(table: TableState, current: string | null, cursor: number): TableS
 export function assignBlock(table: TableState, block: Block, settings: Settings): TableState {
   const cards = { ...table.cards };
   for (const card of block.cards) {
-    cards[card.key] ??= newCardState(card.teamIds, block.id);
+    cards[card.key] = cardStateFor(cards[card.key], card.teamIds, block.id);
   }
   const sequence = buildSequence(block, settings.roundOrder);
   return show({ ...table, blockId: block.id, sequence, cards }, sequence[0] ?? null, 0);
@@ -159,7 +167,7 @@ export function applyCommand(table: TableState, command: TableCommand, ctx: Comm
       const card = tournament.blocks.flatMap((b) => b.cards).find((c) => c.key === command.cardKey);
       if (!card) return { ok: false, error: 'カードが見つかりません' };
       const cards = { ...table.cards };
-      cards[card.key] ??= newCardState(card.teamIds, card.blockId);
+      cards[card.key] = cardStateFor(cards[card.key], card.teamIds, card.blockId);
       const index = table.sequence.indexOf(card.key);
       const next = show({ ...table, cards }, card.key, index >= 0 ? index : table.cursor);
       return { ok: true, table: next, message: `カードを変更(${describeCard(next, tournament)})` };
