@@ -1,9 +1,5 @@
-/**
- * すべてのメッセージの型を定義するマップ
- */
+import type { TableCommandMessage } from '../domain/commands';
+
 export type MessageMap = {
-  startStopwatch: {};
-  stopStopwatch: {};
-  resetStopwatch: {};
-  setTime: { data: number };
+  tableCommand: { data: TableCommandMessage; result: null; error: string };
 };
