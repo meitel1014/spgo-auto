@@ -4,6 +4,7 @@ import { applyCommand, assignBlock, emptyTable } from './tableState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import {
   buildDefaultWaves,
+  clearChangedReflections,
   hasAssignments,
   isInProgress,
   pruneWaves,
@@ -57,6 +58,20 @@ describe('割り当ての編集', () => {
     const all = blocks(4);
     const waves = pruneWaves(buildDefaultWaves(all, 2), all.slice(1), 3);
     expect(waves[0].assignments).toEqual({ '1': null, '2': 'b2', '3': null });
+  });
+
+  it('反映済みの wave で割り当てが変わった卓は、未反映に戻す', () => {
+    const before = buildDefaultWaves(blocks(6), 3);
+    const after = setAssignment(before, 0, 2, 'b1');
+    const reflected = { '1': 0, '2': 0, '3': 0 };
+    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': null, '2': null, '3': 0 });
+  });
+
+  it('別の wave を反映している卓は、割り当てが変わってもそのままにする', () => {
+    const before = buildDefaultWaves(blocks(6), 3);
+    const after = setAssignment(before, 1, 1, null);
+    const reflected = { '1': 0, '2': 1, '3': null };
+    expect(clearChangedReflections(reflected, 1, before[1], after[1])).toEqual(reflected);
   });
 });
 

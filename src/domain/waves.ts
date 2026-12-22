@@ -69,6 +69,20 @@ export function setAssignment(waves: Wave[], waveIndex: number, table: number, b
   });
 }
 
+export function clearChangedReflections(
+  reflected: Record<string, number | null>,
+  waveIndex: number,
+  before: Wave,
+  after: Wave,
+): Record<string, number | null> {
+  return Object.fromEntries(
+    Object.entries(reflected).map(([table, index]) => {
+      const changed = (before.assignments[table] ?? null) !== (after.assignments[table] ?? null);
+      return [table, index === waveIndex && changed ? null : index];
+    }),
+  );
+}
+
 export function unassignedBlocks(waves: Wave[], blocks: Block[]): Block[] {
   const assigned = new Set(waves.flatMap((wave) => Object.values(wave.assignments)));
   return blocks.filter((block) => !assigned.has(block.id));

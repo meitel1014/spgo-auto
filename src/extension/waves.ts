@@ -1,6 +1,6 @@
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, pruneWaves, setAssignment, syncWaves } from '../domain/waves';
+import { buildDefaultWaves, clearChangedReflections, pruneWaves, setAssignment, syncWaves } from '../domain/waves';
 import type { BundleConfig, Tournament, WavePlan } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
@@ -26,7 +26,10 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
     const { waves, rebuilt } = reset
       ? { waves: buildDefaultWaves(blocks, tableCount), rebuilt: true }
       : syncWaves(plan.waves, blocks, tableCount);
-    wavePlan.value = { waves, reflected: rebuilt ? {} : plan.reflected };
+    const reflected = rebuilt
+      ? {}
+      : waves.reduce((kept, wave, index) => clearChangedReflections(kept, index, plan.waves[index], wave), plan.reflected);
+    wavePlan.value = { waves, reflected };
   };
   syncPlan(false);
 
@@ -81,7 +84,9 @@ export function setupWaves(nodecg: NodeCG, store: TableStore, teams: TeamService
           fail('割り当て先が見つかりません');
           return;
         }
-        wavePlan.value = { ...plan, waves: setAssignment(plan.waves, command.wave, command.table, command.blockId) };
+        const waves = setAssignment(plan.waves, command.wave, command.table, command.blockId);
+        const reflected = clearChangedReflections(plan.reflected, command.wave, plan.waves[command.wave], waves[command.wave]);
+        wavePlan.value = { waves, reflected };
         break;
       }
       case 'addWave': {
