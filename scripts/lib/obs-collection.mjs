@@ -141,11 +141,11 @@ function winMacro(flag, options) {
       {
         segmentSettings: segment(),
         id: 'http_v2',
-        url: '${endpoint}/api/tables/${table}/result',
+        url: '${endpoint}/api/stations/${station}/result',
         contentType: 'application/json',
         body: JSON.stringify({ result: flag.result }),
         setHeaders: true,
-        headers: [{ header: 'X-Table-Token' }, { header: '${tableToken}' }],
+        headers: [{ header: 'X-Station-Token' }, { header: '${stationToken}' }],
         setParams: false,
         params: [],
         method: 1,
@@ -194,12 +194,12 @@ function rewritePaths(node, assetsDir, found) {
 
 export function graphicUrl(options) {
   const key = options.key ? `&key=${encodeURIComponent(options.key)}` : '';
-  return `${options.baseUrl}/bundles/spgo-auto/graphics/battle.html?table=${options.table}${key}`;
+  return `${options.baseUrl}/bundles/spgo-auto/graphics/battle.html?station=${options.station}${key}`;
 }
 
 export function dashboardUrl(options) {
   const key = options.key ? `&key=${encodeURIComponent(options.key)}` : '';
-  return `${options.baseUrl}/bundles/spgo-auto/dashboard/table-settings.html?standalone=true&table=${options.table}${key}`;
+  return `${options.baseUrl}/bundles/spgo-auto/dashboard/station-settings.html?standalone=true&station=${options.station}${key}`;
 }
 
 export function buildCollection(template, options) {
@@ -210,7 +210,7 @@ export function buildCollection(template, options) {
   const switcher = collection.modules?.[ASS];
   if (!switcher) throw new Error('ひな型に高機能シーンスイッチャーの設定がありません');
 
-  const managed = { endpoint: options.baseUrl, table: String(options.table), tableToken: options.token };
+  const managed = { endpoint: options.baseUrl, station: String(options.station), stationToken: options.token };
   switcher.variables = [
     ...(switcher.variables ?? []).filter((variable) => !(variable.name in managed)),
     ...Object.entries(managed).map(([name, value]) => ({ name, saveAction: 1, value, defaultValue: value })),
@@ -232,7 +232,7 @@ export function buildCollection(template, options) {
   if (!graphic) {
     graphic = browsers.find((source) => source.name === FALLBACK_SOURCE);
     if (!graphic) {
-      throw new Error(`ひな型に「${GRAPHIC_SOURCE}」という名前のブラウザーソースがありません`);
+      throw new Error(`ひな型に「${GRAPHIC_SOURCE}」という名前のブラウザソースがありません`);
     }
     warnings.push(
       `「${GRAPHIC_SOURCE}」がないので「${FALLBACK_SOURCE}」の URL を書き換えました。シーン内の位置と切り抜きはひな型のままです`,

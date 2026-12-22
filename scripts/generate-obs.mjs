@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildCollection, dashboardUrl, parseCollection } from './lib/obs-collection.mjs';
+import { parseStations, streamStations } from './lib/stations.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -10,8 +11,8 @@ const { values } = parseArgs({
     template: { type: 'string' },
     url: { type: 'string' },
     key: { type: 'string', default: '' },
-    tables: { type: 'string' },
-    tokens: { type: 'string', default: path.join(root, 'data/table-tokens.json') },
+    stations: { type: 'string' },
+    tokens: { type: 'string', default: path.join(root, 'data/station-tokens.json') },
     out: { type: 'string', default: path.join(root, 'obs/out') },
     assets: { type: 'string', default: 'C:/spgoauto' },
     'game-source': { type: 'string', default: 'Game' },
@@ -21,15 +22,15 @@ const { values } = parseArgs({
 });
 
 if (values.help || !values.template || !values.url) {
-  console.log(`ひな型のシーンコレクションから、卓ごとの配布物を生成する。
+  console.log(`ひな型のシーンコレクションから、Station ごとの配布物を生成する。
 
   --template <パス>       ひな型のシーンコレクション(必須)
-  --url <URL>             各卓の PC から見たサーバーの URL。https:// から書く(必須)
+  --url <URL>             各 Station の PC から見たサーバーの URL。https:// から書く(必須)
   --key <キー>            NodeCG のキー。ログインを有効にしたサーバーで必要
-  --tables <範囲>         対象の卓。1-16 や 1,3,5(既定: 設定ファイルの卓数ぶん)
-  --tokens <パス>         卓トークンのファイル(既定: data/table-tokens.json)
+  --stations <範囲>       対象の Station。1-31 や 1,3,5。範囲は奇数番号だけ(既定: 設定ファイルの数ぶん)
+  --tokens <パス>         Station トークンのファイル(既定: data/station-tokens.json)
   --out <フォルダー>      出力先(既定: obs/out)
-  --assets <フォルダー>   各卓の PC で素材を置くフォルダー(既定: C:/spgoauto)
+  --assets <フォルダー>   各 Station の PC で素材を置くフォルダー(既定: C:/spgoauto)
   --game-source <名前>    ゲーム映像のソース名(既定: Game)
   --scene-pattern <正規表現>  検出するシーン名の条件(既定: なし)`);
   process.exit(values.help ? 0 : 1);
@@ -40,51 +41,44 @@ function fail(message) {
   process.exit(1);
 }
 
-function tableCountFromConfig() {
+function streamStationCountFromConfig() {
   const file = path.join(root, 'cfg/spgo-auto.json');
-  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf-8')).tableCount ?? 16) : 16;
-}
-
-function parseTables(spec) {
-  return spec.split(',').flatMap((part) => {
-    const [from, to = from] = part.split('-').map(Number);
-    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  });
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf-8')).streamStationCount ?? 16) : 16;
 }
 
 const baseUrl = values.url.replace(/\/+$/, '');
 if (!/^https?:\/\//.test(baseUrl)) fail('--url は http:// か https:// から書いてください');
-if (!fs.existsSync(values.tokens)) fail(`卓トークンのファイルがありません(${values.tokens})。サーバーを一度起動すると生成されます`);
+if (!fs.existsSync(values.tokens)) fail(`Station トークンのファイルがありません(${values.tokens})。サーバーを一度起動すると生成されます`);
 
 if (typeof JSON.rawJSON !== 'function') fail('Node.js 22 以降で実行してください(数値の表記を保つ機能を使います)');
 const template = parseCollection(fs.readFileSync(values.template, 'utf-8'));
 const tokens = JSON.parse(fs.readFileSync(values.tokens, 'utf-8'));
-const tables = parseTables(values.tables ?? `1-${tableCountFromConfig()}`);
+const stations = values.stations ? parseStations(values.stations) : streamStations(streamStationCountFromConfig());
 const assetsDir = values.assets.replace(/[\\/]+$/, '').replaceAll('\\', '/');
 const flagDir = path.join(root, 'obs/assets');
 const bundled = new Set(fs.readdirSync(flagDir));
 
 let summary = null;
-for (const table of tables) {
-  const token = tokens[String(table)];
-  if (!token) fail(`卓 ${table} のトークンがありません。設定ファイルの卓数を確かめて、サーバーを起動し直してください`);
-  const id = String(table).padStart(2, '0');
+for (const station of stations) {
+  const token = tokens[String(station)];
+  if (!token) fail(`Station ${station} のトークンがありません。配信する Station の番号(奇数)と設定ファイルの数を確かめて、サーバーを起動し直してください`);
+  const id = String(station).padStart(2, '0');
   const options = {
     baseUrl,
-    table,
+    station,
     token,
     key: values.key,
     assetsDir,
     gameSource: values['game-source'],
     scenePattern: values['scene-pattern'],
-    name: `spgo-auto-table-${id}`,
+    name: `spgo-auto-station-${id}`,
   };
   const { collection, assets, warnings } = buildCollection(template, options);
-  const dir = path.join(values.out, `table-${id}`);
+  const dir = path.join(values.out, `station-${id}`);
   const assetsOut = path.join(dir, 'assets');
   fs.mkdirSync(assetsOut, { recursive: true });
   fs.writeFileSync(path.join(dir, `${options.name}.json`), `${JSON.stringify(collection, null, 4)}\n`);
-  fs.writeFileSync(path.join(dir, `各卓設定-卓${id}.url`), `[InternetShortcut]\r\nURL=${dashboardUrl(options)}\r\n`);
+  fs.writeFileSync(path.join(dir, `各Station設定-Station${id}.url`), `[InternetShortcut]\r\nURL=${dashboardUrl(options)}\r\n`);
   for (const file of assets.filter((name) => bundled.has(name))) {
     fs.copyFileSync(path.join(flagDir, file), path.join(assetsOut, file));
   }
@@ -105,7 +99,7 @@ for (const table of tables) {
   summary = { warnings, missing };
 }
 
-console.log(`${tables.length} 卓ぶんを ${values.out} に生成しました`);
+console.log(`Station ${stations.join(', ')} の ${stations.length} 件を ${values.out} に生成しました`);
 console.log(`素材の置き場所: ${assetsDir}/`);
 if (summary.missing.length) console.log(`別に用意する素材: ${summary.missing.join('、')}`);
 for (const warning of summary.warnings) console.log(`注意: ${warning}`);

@@ -27,13 +27,13 @@ function template(overrides = {}) {
 
 const options = {
   baseUrl: 'https://example.test',
-  table: 7,
+  station: 7,
   token: 'secret-7',
   key: 'k&y',
   assetsDir: 'C:/spgoauto',
   gameSource: 'Game',
   scenePattern: '',
-  name: 'spgo-auto-table-07',
+  name: 'spgo-auto-station-07',
 };
 
 function build(base = template(), extra = {}) {
@@ -47,8 +47,8 @@ describe('buildCollection', () => {
     expect(variables.map((v) => [v.name, v.value])).toEqual([
       ['keep', 'x'],
       ['endpoint', 'https://example.test'],
-      ['table', '7'],
-      ['tableToken', 'secret-7'],
+      ['station', '7'],
+      ['stationToken', 'secret-7'],
     ]);
   });
 
@@ -70,11 +70,11 @@ describe('buildCollection', () => {
     });
     expect(alpha.actions[0]).toMatchObject({
       id: 'http_v2',
-      url: '${endpoint}/api/tables/${table}/result',
+      url: '${endpoint}/api/stations/${station}/result',
       method: 1,
       body: '{"result":"alpha_win"}',
       setHeaders: true,
-      headers: [{ header: 'X-Table-Token' }, { header: '${tableToken}' }],
+      headers: [{ header: 'X-Station-Token' }, { header: '${stationToken}' }],
     });
     expect(macros[2].conditions[0]).toMatchObject({
       filePath: 'C:/spgoauto/blue_flag_1.png',
@@ -84,10 +84,10 @@ describe('buildCollection', () => {
   });
 
   it('生成し直しても、検出マクロと変数が重複しない', () => {
-    const again = build(build().collection, { table: 8, token: 'secret-8' }).collection;
+    const again = build(build().collection, { station: 8, token: 'secret-8' }).collection;
     const switcher = again.modules['advanced-scene-switcher'];
     expect(switcher.macros.map((m) => m.name)).toEqual(['FinishDetect', 'アルファ勝利を送信', 'ブラボー勝利を送信']);
-    expect(switcher.variables.filter((v) => v.name === 'table').map((v) => v.value)).toEqual(['8']);
+    expect(switcher.variables.filter((v) => v.name === 'station').map((v) => v.value)).toEqual(['8']);
   });
 
   it('シーン名の条件を指定すると、映像の条件の前に置く', () => {
@@ -100,11 +100,11 @@ describe('buildCollection', () => {
     expect(conditions[0].pattern).toBe('Game.*');
   });
 
-  it('「対戦グラフィック」の URL を卓用に書き換え、ほかの設定を残す', () => {
+  it('「対戦グラフィック」の URL を Station 用に書き換え、ほかの設定を残す', () => {
     const { collection, warnings } = build();
     const graphic = collection.sources.find((s) => s.name === '対戦グラフィック');
     expect(graphic.settings).toMatchObject({
-      url: 'https://example.test/bundles/spgo-auto/graphics/battle.html?table=7&key=k%26y',
+      url: 'https://example.test/bundles/spgo-auto/graphics/battle.html?station=7&key=k%26y',
       css: 'body{}',
       shutdown: false,
       restart_when_active: false,
@@ -116,11 +116,11 @@ describe('buildCollection', () => {
     const base = template();
     base.sources[2].name = 'BraceBracket';
     const { collection, warnings } = build(base);
-    expect(collection.sources[2].settings.url).toContain('battle.html?table=7');
+    expect(collection.sources[2].settings.url).toContain('battle.html?station=7');
     expect(warnings).toHaveLength(1);
   });
 
-  it('書き換え先のブラウザーソースがなければエラーにする', () => {
+  it('書き換え先のブラウザソースがなければエラーにする', () => {
     const base = template();
     base.sources.pop();
     expect(() => build(base)).toThrow('対戦グラフィック');
@@ -160,9 +160,9 @@ describe('parseCollection', () => {
 
 describe('URL', () => {
   it('キーがなければ付けない', () => {
-    expect(graphicUrl({ ...options, key: '' })).toBe('https://example.test/bundles/spgo-auto/graphics/battle.html?table=7');
+    expect(graphicUrl({ ...options, key: '' })).toBe('https://example.test/bundles/spgo-auto/graphics/battle.html?station=7');
     expect(dashboardUrl({ ...options, key: '' })).toBe(
-      'https://example.test/bundles/spgo-auto/dashboard/table-settings.html?standalone=true&table=7',
+      'https://example.test/bundles/spgo-auto/dashboard/station-settings.html?standalone=true&station=7',
     );
   });
 });
