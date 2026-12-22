@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const waveSchema = z.object({
-  name: z.string(),
+  label: z.string(),
   assignments: z.record(z.string().nullable()),
 });
 

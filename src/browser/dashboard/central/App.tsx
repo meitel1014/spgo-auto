@@ -5,7 +5,7 @@ import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
 import type { WaveCommand } from '@/domain/waveCommands';
-import { isInProgress, unassignedBlocks } from '@/domain/waves';
+import { isInProgress, unassignedBlocks, waveName } from '@/domain/waves';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
 import type { Block, Stations, Tournament, WavePlan } from '@/schemas';
 
@@ -99,14 +99,14 @@ function WaveSection(props: {
       <div className="row wave-tabs" role="tablist">
         {plan.waves.map((w, index) => (
           <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => select(index)}>
-            {w.name}
+            {waveName(w)}
           </button>
         ))}
         <button onClick={() => void send({ type: 'addWave' })}>WAVE を追加</button>
         {wave && (
           <button
             onClick={() => {
-              if (window.confirm(`${wave.name} を削除しますか?`)) void send({ type: 'removeWave', wave: waveIndex });
+              if (window.confirm(`${waveName(wave)} を削除しますか?`)) void send({ type: 'removeWave', wave: waveIndex });
             }}
           >
             この WAVE を削除
@@ -167,11 +167,11 @@ function WaveSection(props: {
 
           {confirming === null ? (
             <div className="row" style={{ marginTop: 12 }}>
-              <button onClick={openConfirm}>{wave.name} の反映を確認する</button>
+              <button onClick={openConfirm}>{waveName(wave)} の反映を確認する</button>
             </div>
           ) : (
             <div className="confirm">
-              <strong>{wave.name} を反映する Station</strong>
+              <strong>{waveName(wave)} を反映する Station</strong>
               <table>
                 <thead>
                   <tr>
@@ -263,7 +263,7 @@ function StationList(props: { stationNumbers: number[]; tournament: Tournament; 
                   <span className={connected ? 'dot connected' : 'dot'} />
                   {connected ? '接続中' : '未接続'}
                 </td>
-                <td>{reflected !== null && reflected !== undefined ? (plan.waves[reflected]?.name ?? '') : ''}</td>
+                <td>{reflected !== null && reflected !== undefined ? (plan.waves[reflected] ? waveName(plan.waves[reflected]) : '') : ''}</td>
                 <td>{view?.blockName ?? ''}</td>
                 <td>{view ? `${view.alpha.team.name} 対 ${view.bravo.team.name}` : <span className="muted">カードなし</span>}</td>
                 <td className="number">{view ? `${view.alpha.wins}-${view.bravo.wins}` : ''}</td>

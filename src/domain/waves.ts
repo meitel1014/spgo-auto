@@ -5,12 +5,23 @@ function emptyAssignments(stations: number[]): Record<string, string | null> {
   return Object.fromEntries(stations.map((station) => [String(station), null]));
 }
 
-function waveOf(name: string, blocks: Block[], stations: number[]): Wave {
+export function waveName(wave: Pick<Wave, 'label'>): string {
+  return `WAVE ${wave.label}`;
+}
+
+export function nextWaveLabel(waves: Wave[]): string {
+  const used = new Set(waves.map((wave) => wave.label));
+  let next = waves.length + 1;
+  while (used.has(String(next))) next++;
+  return String(next);
+}
+
+function waveOf(label: string, blocks: Block[], stations: number[]): Wave {
   const assignments = emptyAssignments(stations);
   blocks.slice(0, stations.length).forEach((block, i) => {
     assignments[String(stations[i])] = block.id;
   });
-  return { name, assignments };
+  return { label, assignments };
 }
 
 export function buildDefaultWaves(blocks: Block[], stations: number[]): Wave[] {
@@ -20,11 +31,11 @@ export function buildDefaultWaves(blocks: Block[], stations: number[]): Wave[] {
     for (const block of blocks) {
       groups.set(block.wave!, [...(groups.get(block.wave!) ?? []), block]);
     }
-    return [...groups].map(([identifier, members]) => waveOf(`WAVE ${identifier}`, members, stations));
+    return [...groups].map(([identifier, members]) => waveOf(identifier, members, stations));
   }
   const waves: Wave[] = [];
   for (let start = 0; start < blocks.length; start += stations.length) {
-    waves.push(waveOf(`WAVE ${waves.length + 1}`, blocks.slice(start, start + stations.length), stations));
+    waves.push(waveOf(String(waves.length + 1), blocks.slice(start, start + stations.length), stations));
   }
   return waves;
 }

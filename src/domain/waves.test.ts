@@ -10,8 +10,10 @@ import {
   isInProgress,
   pruneWaves,
   setAssignment,
+  nextWaveLabel,
   syncWaves,
   unassignedBlocks,
+  waveName,
 } from './waves';
 
 function blocks(count: number, wave: (index: number) => string | null = () => null): Block[] {
@@ -24,14 +26,14 @@ const THREE = [1, 3, 5];
 describe('buildDefaultWaves', () => {
   it('start.gg に WAVE がなければ、並び順に Station の数ずつ区切って Station 1 から割り当てる', () => {
     const waves = buildDefaultWaves(blocks(5), TWO);
-    expect(waves.map((w) => w.name)).toEqual(['WAVE 1', 'WAVE 2', 'WAVE 3']);
+    expect(waves.map(waveName)).toEqual(['WAVE 1', 'WAVE 2', 'WAVE 3']);
     expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b2' });
     expect(waves[2].assignments).toEqual({ '1': 'b5', '3': null });
   });
 
   it('start.gg に WAVE があれば、それで区切る', () => {
     const waves = buildDefaultWaves(blocks(4, (i) => (i < 3 ? 'A' : 'B')), TWO);
-    expect(waves.map((w) => w.name)).toEqual(['WAVE A', 'WAVE B']);
+    expect(waves.map(waveName)).toEqual(['WAVE A', 'WAVE B']);
     expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b2' });
     expect(waves[1].assignments).toEqual({ '1': 'b4', '3': null });
   });
@@ -44,6 +46,28 @@ describe('buildDefaultWaves', () => {
 
   it('ブロックがなければ WAVE を作らない', () => {
     expect(buildDefaultWaves([], streamStations(16))).toEqual([]);
+  });
+});
+
+describe('WAVE の名前', () => {
+  it('保存するのは番号や記号だけで、表示するときに WAVE を付ける', () => {
+    const [wave] = buildDefaultWaves(blocks(2), TWO);
+    expect(wave.label).toBe('1');
+    expect(waveName(wave)).toBe('WAVE 1');
+  });
+
+  it('追加する WAVE には、使われていない最小の番号を付ける', () => {
+    const waves = buildDefaultWaves(blocks(6), TWO);
+    expect(nextWaveLabel(waves)).toBe('4');
+    expect(nextWaveLabel(waves.slice(1))).toBe('4');
+    expect(nextWaveLabel([waves[0], waves[2]])).toBe('4');
+    expect(nextWaveLabel([])).toBe('1');
+  });
+
+  it('start.gg の記号と重ならない番号を付ける', () => {
+    const waves = buildDefaultWaves(blocks(4, (i) => (i < 2 ? 'A' : '3')), TWO);
+    expect(waves.map((w) => w.label)).toEqual(['A', '3']);
+    expect(nextWaveLabel(waves)).toBe('4');
   });
 });
 

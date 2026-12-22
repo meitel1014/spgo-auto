@@ -1,6 +1,6 @@
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, clearChangedReflections, pruneWaves, setAssignment, syncWaves } from '../domain/waves';
+import { buildDefaultWaves, clearChangedReflections, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
 import type { Tournament, WavePlan } from '../schemas';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
@@ -89,7 +89,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         break;
       }
       case 'addWave': {
-        const [empty] = pruneWaves([{ name: `WAVE ${plan.waves.length + 1}`, assignments: {} }], blocks, stations);
+        const [empty] = pruneWaves([{ label: nextWaveLabel(plan.waves), assignments: {} }], blocks, stations);
         wavePlan.value = { ...plan, waves: [...plan.waves, empty] };
         break;
       }
@@ -118,7 +118,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           return;
         }
         for (const station of targets) {
-          store.reflectWave(station, wave.name, wave.assignments[String(station)] ?? null);
+          store.reflectWave(station, waveName(wave), wave.assignments[String(station)] ?? null);
           plan.reflected[String(station)] = command.wave;
         }
         wavePlan.value = plan;
