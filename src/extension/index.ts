@@ -1,5 +1,6 @@
 import { bundleConfigSchema } from '../schemas';
 import type { NodeCG } from './nodecg';
+import { setupResults } from './results';
 import { buildSampleTournament } from './sampleTournament';
 import { setupTables } from './tables';
 
@@ -14,5 +15,6 @@ export default (nodecg: NodeCG) => {
     log.warn('start.gg の設定がないため、サンプルのブロックを読み込みました');
   }
 
-  setupTables(nodecg, config.tableCount);
+  const store = setupTables(nodecg, config.tableCount);
+  setupResults(nodecg, store, config.tableCount);
 };

@@ -1,5 +1,6 @@
 import { tableCommandMessageSchema } from '../domain/commands';
-import { applyCommand, emptyTable, tick } from '../domain/tableState';
+import type { Side } from '../domain/commands';
+import { applyCommand, applyDetection, emptyTable, tick, type CommandContext } from '../domain/tableState';
 import { DEFAULT_SETTINGS } from '../schemas';
 import type { LogSource, Settings, TableState, Tournament } from '../schemas';
 import type { NodeCG } from './nodecg';
@@ -7,7 +8,11 @@ import type { NodeCG } from './nodecg';
 const MAX_LOG_ENTRIES = 50;
 const TICK_INTERVAL_MS = 1000;
 
-export function setupTables(nodecg: NodeCG, tableCount: number) {
+export type TableStore = {
+  detect(table: number, side: Side): { accepted: true } | { accepted: false; reason: string };
+};
+
+export function setupTables(nodecg: NodeCG, tableCount: number): TableStore {
   const tournament = nodecg.Replicant('tournament');
   const settings = nodecg.Replicant('settings');
   const tables = nodecg.Replicant('tables');
@@ -19,6 +24,12 @@ export function setupTables(nodecg: NodeCG, tableCount: number) {
     snapshot(tournament.value ?? { teams: {}, blocks: [], fetchedAt: null });
   const currentTable = (table: number): TableState =>
     snapshot(tables.value?.[String(table)] ?? emptyTable());
+
+  const context = (): CommandContext => ({
+    tournament: currentTournament(),
+    settings: currentSettings(),
+    now: Date.now(),
+  });
 
   const initial = snapshot(tables.value ?? {});
   for (let table = 1; table <= tableCount; table++) {
@@ -50,11 +61,7 @@ export function setupTables(nodecg: NodeCG, tableCount: number) {
       return;
     }
     const { table, source, command } = parsed.data;
-    const result = applyCommand(currentTable(table), command, {
-      tournament: currentTournament(),
-      settings: currentSettings(),
-      now: Date.now(),
-    });
+    const result = applyCommand(currentTable(table), command, context());
     if (!result.ok) {
       fail(result.error);
       return;
@@ -74,4 +81,13 @@ export function setupTables(nodecg: NodeCG, tableCount: number) {
       }
     }
   }, TICK_INTERVAL_MS);
+
+  return {
+    detect(table, side) {
+      const result = applyDetection(currentTable(table), side, context());
+      if (result.accepted) save(table, result.table);
+      log(table, 'detection', result.message);
+      return result.accepted ? { accepted: true } : { accepted: false, reason: result.reason };
+    },
+  };
 }
