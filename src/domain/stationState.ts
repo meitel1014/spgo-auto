@@ -66,6 +66,18 @@ export function assignBlock(station: StationState, block: Block, settings: Setti
   return show({ ...station, blockId: block.id, sequence, cards }, sequence[0] ?? null, 0);
 }
 
+export function assignCards(
+  station: StationState,
+  list: { key: string; teamIds: [string, string] }[],
+): StationState {
+  const cards = { ...station.cards };
+  for (const card of list) {
+    cards[card.key] = cardStateFor(cards[card.key], card.teamIds, null);
+  }
+  const sequence = list.map((card) => card.key);
+  return show({ ...station, blockId: null, sequence, cards }, sequence[0] ?? null, 0);
+}
+
 export function clearBlock(station: StationState): StationState {
   return show({ ...station, blockId: null, sequence: [] }, null, 0);
 }
@@ -165,6 +177,11 @@ export function applyCommand(station: StationState, command: StationCommand, ctx
     }
     case 'selectCard': {
       const card = tournament.blocks.flatMap((b) => b.cards).find((c) => c.key === command.cardKey);
+      const listed = station.sequence.indexOf(command.cardKey);
+      if (!card && listed >= 0 && station.cards[command.cardKey]) {
+        const next = show(station, command.cardKey, listed);
+        return { ok: true, station: next, message: `カードを変更(${describeCard(next, tournament)})` };
+      }
       if (!card) return { ok: false, error: 'カードが見つかりません' };
       const cards = { ...station.cards };
       cards[card.key] = cardStateFor(cards[card.key], card.teamIds, card.blockId);

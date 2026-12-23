@@ -24,3 +24,6 @@ export type { SheetTeam, SheetData } from './sheetData';
 
 export { teamEditsSchema } from './teamEdits';
 export type { TeamEdit, TeamEdits } from './teamEdits';
+
+export { finalsSchema } from './finals';
+export type { FinalSet, Finals } from './finals';

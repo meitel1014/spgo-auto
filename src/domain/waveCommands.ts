@@ -10,6 +10,7 @@ export const waveCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('addWave') }),
   z.object({ type: z.literal('removeWave'), wave: z.number().int().min(0) }),
   z.object({ type: z.literal('resetPlan') }),
+  z.object({ type: z.literal('startFinals'), group: z.string() }),
   z.object({
     type: z.literal('reflect'),
     wave: z.number().int().min(0),

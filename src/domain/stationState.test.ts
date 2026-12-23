@@ -5,6 +5,7 @@ import {
   applyCommand,
   applyDetection,
   assignBlock,
+  assignCards,
   emptyStation,
   reevaluate,
   tick,
@@ -282,5 +283,46 @@ describe('先取数の変更', () => {
   it('決着の有無が変わらない Station は、そのままにする', () => {
     expect(reevaluate(run(assigned(), alphaWin), bo5)).toBeNull();
     expect(reevaluate(emptyStation(), bo5)).toBeNull();
+  });
+});
+
+describe('決勝トーナメントのカードの割り当て', () => {
+  const first = { key: 'finals:g:A', teamIds: ['b-1', 'b-2'] as [string, string] };
+  const second = { key: 'finals:g:Q', teamIds: ['b-3', 'b-4'] as [string, string] };
+
+  it('ブロックなしで、渡した順にカードを並べて 1 枚目を表示する', () => {
+    const station = assignCards(assigned(), [first, second]);
+    expect(station.blockId).toBeNull();
+    expect(station.sequence).toEqual(['finals:g:A', 'finals:g:Q']);
+    expect(names(station)).toEqual(['b-1', 'b-2']);
+  });
+
+  it('1 試合目が決着して保持時間が過ぎると、2 試合目に進む', () => {
+    let station = assignCards(emptyStation(), [first, second]);
+    station = run(run(station, alphaWin), alphaWin);
+    station = tick(station, station.advanceAt!)!;
+    expect(station.current).toBe('finals:g:Q');
+    expect(names(station)).toEqual(['b-3', 'b-4']);
+  });
+
+  it('並んでいるカードを直接選べる', () => {
+    let station = assignCards(emptyStation(), [first, second]);
+    station = run(station, { type: 'selectCard', cardKey: 'finals:g:Q' });
+    expect(names(station)).toEqual(['b-3', 'b-4']);
+    station = run(station, { type: 'step', direction: 'prev' });
+    expect(station.current).toBe('finals:g:A');
+    expect(applyCommand(station, { type: 'selectCard', cardKey: 'finals:g:ZZ' }, context()).ok).toBe(false);
+  });
+
+  it('カードがなければ空表示にする', () => {
+    const station = assignCards(assigned(), []);
+    expect(station.current).toBeNull();
+    expect(station.sequence).toEqual([]);
+  });
+
+  it('勝者が入れ替わって対戦が変わったカードは、スコアを引き継がない', () => {
+    let station = run(assignCards(emptyStation(), [first]), alphaWin);
+    station = assignCards(station, [{ key: 'finals:g:A', teamIds: ['b-1', 'b-4'] }]);
+    expect(score(station)).toEqual([0, 0]);
   });
 });
