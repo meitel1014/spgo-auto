@@ -43,8 +43,9 @@ export async function loadSheetTeams(ref: {
   const rows = await sheet.getRows();
   const headers = sheet.headerValues ?? [];
   const columns = detectColumns(headers);
-  const records = rows.map((row) =>
-    Object.fromEntries([columns.team, ...columns.players].map((header) => [header, String(row.get(header) ?? '')])),
-  );
+  const records = rows.map((row) => ({
+    row: row.rowNumber,
+    values: Object.fromEntries([columns.team, ...columns.players].map((header) => [header, String(row.get(header) ?? '')])),
+  }));
   return { teams: rowsToTeams(records, columns), columns };
 }

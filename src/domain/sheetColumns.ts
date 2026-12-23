@@ -16,11 +16,24 @@ export function detectColumns(headers: string[]): SheetColumns {
   return { team, players };
 }
 
-export function rowsToTeams(rows: Record<string, string>[], columns: SheetColumns): SheetTeam[] {
+export type SheetRow = { row: number; values: Record<string, string> };
+
+export function rowsToTeams(rows: SheetRow[], columns: SheetColumns): SheetTeam[] {
   return rows
-    .map((row) => ({
-      name: (row[columns.team] ?? '').trim(),
-      players: columns.players.map((column) => (row[column] ?? '').trim()),
+    .map(({ row, values }) => ({
+      row,
+      name: (values[columns.team] ?? '').trim(),
+      players: columns.players.map((column) => (values[column] ?? '').trim()),
     }))
     .filter((team) => team.name !== '');
+}
+
+export function duplicateNames(teams: SheetTeam[]): { name: string; rows: number[] }[] {
+  const rowsByName = new Map<string, number[]>();
+  for (const team of teams) {
+    rowsByName.set(team.name, [...(rowsByName.get(team.name) ?? []), team.row]);
+  }
+  return [...rowsByName]
+    .filter(([, rows]) => rows.length > 1)
+    .map(([name, rows]) => ({ name, rows }));
 }

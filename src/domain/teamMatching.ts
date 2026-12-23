@@ -45,7 +45,7 @@ function isPlausible(nameSimilarity: number, overlap: number): boolean {
 export function matchTeams(
   teams: Candidate[],
   sheetTeams: SheetTeam[],
-  overrides: Record<string, string | null>,
+  overrides: Record<string, number | null>,
 ): Record<string, MatchResult> {
   const results: Record<string, MatchResult> = {};
   const used = new Set<number>();
@@ -61,7 +61,7 @@ export function matchTeams(
       assign(team.id, null, 'manual');
       continue;
     }
-    const index = sheetTeams.findIndex((sheetTeam, i) => !used.has(i) && sheetTeam.name === override);
+    const index = sheetTeams.findIndex((sheetTeam, i) => !used.has(i) && sheetTeam.row === override);
     if (index >= 0) assign(team.id, index, 'manual');
   }
 
@@ -105,7 +105,7 @@ export function matchTeams(
 export function applySheet(
   tournament: Tournament,
   sheetTeams: SheetTeam[],
-  overrides: Record<string, string | null>,
+  overrides: Record<string, number | null>,
 ): Tournament {
   const results = matchTeams(Object.values(tournament.teams), sheetTeams, overrides);
   const teams: Record<string, Team> = {};

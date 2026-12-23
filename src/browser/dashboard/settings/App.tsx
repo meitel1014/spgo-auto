@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import type { SettingsPatch, TeamOverride } from '@/domain/settingsCommands';
+import { duplicateNames } from '@/domain/sheetColumns';
+import { matchTeams } from '@/domain/teamMatching';
 import type { Settings, SheetData, Team, TeamMatch, Tournament } from '@/schemas';
 
 const MATCH_LABEL: Record<TeamMatch, string> = {
@@ -81,24 +83,18 @@ function StartggSettings({ settings, tournament }: { settings: Settings; tournam
   const { error, busy, run } = useSender();
   const value = draft ?? settings.startggUrl;
 
-  const save = () => {
-    setFetched('');
-    void run(() => nodecg.sendMessage('updateSettings', { startggUrl: value }).then(() => setDraft(null)));
-  };
-
   const fetchNow = () => {
     setFetched('');
-    void run(() =>
-      nodecg.sendMessage('fetchTournament').then((summary) => {
-        const fallback =
-          summary.fallbackBlocks > 0
-            ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました`
-            : '';
-        setFetched(
-          `予選 ${summary.blocks} ブロック、${summary.teams} チーム、決勝トーナメント ${summary.finalSets} 試合を取得しました${fallback}`,
-        );
-      }),
-    );
+    void run(async () => {
+      await nodecg.sendMessage('updateSettings', { startggUrl: value });
+      setDraft(null);
+      const summary = await nodecg.sendMessage('fetchTournament');
+      const fallback =
+        summary.fallbackBlocks > 0 ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました` : '';
+      setFetched(
+        `予選 ${summary.blocks} ブロック、${summary.teams} チーム、決勝トーナメント ${summary.finalSets} 試合を取得しました${fallback}`,
+      );
+    });
   };
 
   return (
@@ -115,14 +111,10 @@ function StartggSettings({ settings, tournament }: { settings: Settings; tournam
         />
       </div>
       <div className="row">
-        <button disabled={draft === null || busy} onClick={save}>
-          保存
+        <button disabled={!value.trim() || busy} onClick={fetchNow}>
+          start.ggから取得
         </button>
-        <button disabled={!settings.startggUrl || draft !== null || busy} onClick={fetchNow}>
-          start.gg から取得
-        </button>
-        {busy && <span className="muted">処理中</span>}
-        {draft !== null && <span className="warning">URL を保存してから取得してください</span>}
+        {busy && <span className="muted">取得中</span>}
       </div>
       {error && <p className="error">{error}</p>}
       {fetched && <p className="ok">{fetched}</p>}
@@ -131,8 +123,8 @@ function StartggSettings({ settings, tournament }: { settings: Settings; tournam
         {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} に取得)` : '(start.gg からは未取得)'}
       </p>
       <p className="muted">
-        大会かイベントのページの URL を貼ります。イベントが 1 つの大会は、大会のページの URL でも読めます。保存しただけでは読み込みません。「start.gg
-        から取得」を押すと、ブロックと対戦カードを読み込み、スプレッドシートも読み直します。
+        大会かイベントのページの URL を貼ります。イベントが 1 つの大会は、大会のページの URL でも読めます。「start.ggから取得」を押すと、この URL
+        を保存して、ブロックと対戦カードを読み込みます。スプレッドシートも読み直します。
       </p>
     </section>
   );
@@ -142,6 +134,14 @@ function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData:
   const [draft, setDraft] = useState<Settings['sheet'] | null>(null);
   const { error, busy, run } = useSender();
   const value = draft ?? settings.sheet;
+
+  const load = () => {
+    void run(async () => {
+      const changed = value.url !== settings.sheet.url || value.sheetTitle !== settings.sheet.sheetTitle;
+      await (changed ? nodecg.sendMessage('updateSettings', { sheet: value }) : nodecg.sendMessage('reloadSheet'));
+      setDraft(null);
+    });
+  };
 
   return (
     <section className="section">
@@ -165,14 +165,8 @@ function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData:
         />
       </div>
       <div className="row">
-        <button
-          disabled={draft === null || busy}
-          onClick={() => void run(() => nodecg.sendMessage('updateSettings', { sheet: value }).then(() => setDraft(null)))}
-        >
-          保存して読み込む
-        </button>
-        <button disabled={busy || !settings.sheet.url} onClick={() => void run(() => nodecg.sendMessage('reloadSheet'))}>
-          再読み込み
+        <button disabled={busy} onClick={load}>
+          スプレッドシートを読み込み
         </button>
         {busy && <span className="muted">読み込み中</span>}
       </div>
@@ -185,7 +179,8 @@ function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData:
         </p>
       )}
       <p className="muted">
-        シートは data/credentials/ の鍵 JSON のサービスアカウントで読みます。非公開のシートは、そのアカウントに閲覧者として共有してください。
+        「スプレッドシートを読み込み」を押すと、この URL とシート名を保存して読み込みます。シートは data/credentials/ の鍵 JSON
+        のサービスアカウントで読みます。非公開のシートは、そのアカウントに閲覧者として共有してください。
       </p>
     </section>
   );
@@ -200,9 +195,17 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
   const isEdited = (team: Team) => Boolean(teamEdits?.[team.id]);
   const visible = teams.filter((team) => showAll || team.match !== 'exact' || isEdited(team));
 
+  const matched = matchTeams(teams, sheetData.teams, sheetData.overrides);
+  const rowOf = (team: Team): number | null => {
+    const index = matched[team.id]?.sheetIndex ?? null;
+    return index === null ? null : sheetData.teams[index].row;
+  };
+  const duplicates = duplicateNames(sheetData.teams);
+
   const overrideValue = (team: Team): string => {
     if (!(team.id in sheetData.overrides)) return AUTO;
-    return sheetData.overrides[team.id] ?? NONE;
+    const row = sheetData.overrides[team.id];
+    return row === null ? NONE : String(row);
   };
 
   const change = (team: Team, selected: string) => {
@@ -211,7 +214,7 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
         ? { teamId: team.id, mode: 'auto' }
         : selected === NONE
           ? { teamId: team.id, mode: 'none' }
-          : { teamId: team.id, mode: 'sheet', sheetName: selected };
+          : { teamId: team.id, mode: 'sheet', row: Number(selected) };
     void run(() => nodecg.sendMessage('setTeamOverride', command));
   };
 
@@ -229,6 +232,12 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
         <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> 一致したチームも表示する
       </label>
       {error && <p className="error">{error}</p>}
+      {duplicates.length > 0 && (
+        <p className="warning">
+          シートに同じチーム名の行があります: {duplicates.map((d) => `${d.name}(${d.rows.map((row) => `${row} 行目`).join('、')})`).join('、')}
+          。自動では先に出てくる行を使います。違う行を使うときは、下の表で行を指定してください。
+        </p>
+      )}
       {visible.length > 0 && (
         <table>
           <thead>
@@ -236,6 +245,7 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
               <th>start.gg のチーム名</th>
               <th>対応</th>
               <th>表示するチーム名</th>
+              <th>シートの行</th>
               <th>シートの行を指定</th>
             </tr>
           </thead>
@@ -248,13 +258,14 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
                   {team.name}
                   {isEdited(team) && <span className="muted">(手動で修正)</span>}
                 </td>
+                <td>{rowOf(team) === null ? <span className="muted">なし</span> : `${rowOf(team)} 行目`}</td>
                 <td>
                   <select value={overrideValue(team)} onChange={(e) => change(team, e.target.value)}>
                     <option value={AUTO}>自動</option>
                     <option value={NONE}>対応なしにする</option>
-                    {sheetData.teams.map((sheetTeam, i) => (
-                      <option key={i} value={sheetTeam.name}>
-                        {sheetTeam.name}
+                    {sheetData.teams.map((sheetTeam) => (
+                      <option key={sheetTeam.row} value={sheetTeam.row}>
+                        {sheetTeam.row} 行目: {sheetTeam.name}
                       </option>
                     ))}
                   </select>

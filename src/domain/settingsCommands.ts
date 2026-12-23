@@ -14,7 +14,7 @@ export const settingsPatchSchema = z
 export const teamOverrideSchema = z.discriminatedUnion('mode', [
   z.object({ teamId: z.string(), mode: z.literal('auto') }),
   z.object({ teamId: z.string(), mode: z.literal('none') }),
-  z.object({ teamId: z.string(), mode: z.literal('sheet'), sheetName: z.string() }),
+  z.object({ teamId: z.string(), mode: z.literal('sheet'), row: z.number().int() }),
 ]);
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

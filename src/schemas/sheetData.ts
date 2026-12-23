@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const sheetTeamSchema = z.object({
+  row: z.number().int(),
   name: z.string(),
   players: z.array(z.string()),
 });
@@ -19,7 +20,7 @@ export const sheetDataSchema = z
     loadedAt: z.number().nullable(),
     columns: z.object({ team: z.string(), players: z.array(z.string()) }).nullable(),
     error: z.string().nullable(),
-    overrides: z.record(z.string().nullable()),
+    overrides: z.record(z.number().int().nullable()),
   })
   .default(EMPTY_SHEET_DATA);
 

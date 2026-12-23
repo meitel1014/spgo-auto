@@ -70,7 +70,7 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     const sheet = currentSheet();
     const command = parsed.data;
     if (command.mode === 'auto') delete sheet.overrides[command.teamId];
-    else sheet.overrides[command.teamId] = command.mode === 'none' ? null : command.sheetName;
+    else sheet.overrides[command.teamId] = command.mode === 'none' ? null : command.row;
     sheetData.value = sheet;
     reapply();
     if (ack && !ack.handled) ack(null, null);

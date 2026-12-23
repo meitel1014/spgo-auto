@@ -48,7 +48,7 @@ describe('applyTeamEdits', () => {
   it('シートを読み直しても、修正が残る', () => {
     const edits = setTeamEdit({}, 'b-1', { field: 'name', value: '手動の名前' });
     const first = applyTeamEdits(applySheet(tournament, [], {}), edits);
-    const reloaded = applyTeamEdits(applySheet(first, [{ name: 'チームb-1', players: ['い', 'ろ', 'は', 'に'] }], {}), edits);
+    const reloaded = applyTeamEdits(applySheet(first, [{ row: 2, name: 'チームb-1', players: ['い', 'ろ', 'は', 'に'] }], {}), edits);
     expect(reloaded.teams['b-1']).toMatchObject({ name: '手動の名前', players: ['い', 'ろ', 'は', 'に'] });
   });
 
