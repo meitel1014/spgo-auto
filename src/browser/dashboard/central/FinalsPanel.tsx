@@ -1,7 +1,16 @@
 import { useState } from 'react';
-import { groupBestOf, isReady, roundExtras, setsAtStation, type FinalsGroup } from '@/domain/finals';
+import {
+  effectiveSets,
+  isReady,
+  roundExtras,
+  roundSets,
+  setsAtStation,
+  SLOTS_PER_STATION,
+  type FinalsGroup,
+} from '@/domain/finals';
+import type { WaveCommand } from '@/domain/waveCommands';
 import { isInProgress } from '@/domain/waves';
-import type { FinalSet, Settings, Stations, Tournament } from '@/schemas';
+import type { FinalSet, FinalsOverrides, Stations, Tournament } from '@/schemas';
 
 function teamName(tournament: Tournament, teamId: string | null): string {
   return teamId ? (tournament.teams[teamId]?.name ?? teamId) : '未確定';
@@ -11,24 +20,36 @@ function matchText(tournament: Tournament, set: FinalSet): string {
   return `${set.identifier}: ${teamName(tournament, set.teamIds[0])} 対 ${teamName(tournament, set.teamIds[1])}`;
 }
 
+function originText(set: FinalSet): string {
+  if (set.station === null) return set.onStream ? '配信台' : 'Station 未定';
+  return `${set.wave ? `WAVE ${set.wave} ` : ''}Station ${set.station}`;
+}
+
 export function FinalsPanel(props: {
   group: FinalsGroup;
   allSets: FinalSet[];
+  overrides: FinalsOverrides;
   stationNumbers: number[];
   tournament: Tournament;
   stations: Stations;
-  settings: Settings;
   winTarget: number;
 }) {
-  const { group, allSets, stationNumbers, tournament, stations, settings, winTarget } = props;
+  const { group, allSets, overrides, stationNumbers, tournament, stations, winTarget } = props;
   const [error, setError] = useState('');
   const [started, setStarted] = useState('');
 
   const extras = roundExtras(allSets, group, stationNumbers);
-  const streamed = stationNumbers.flatMap((n) => setsAtStation(group, n));
+  const candidates = roundSets(allSets, group.round);
+  const assigned = (n: number) => effectiveSets(group, n, allSets, overrides);
+  const streamed = stationNumbers.flatMap(assigned);
+  const edited = Object.keys(overrides[group.id] ?? {}).length > 0;
+
+  const send = (command: WaveCommand) => {
+    setError('');
+    setStarted('');
+    void nodecg.sendMessage('waveCommand', command).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
   const pending = streamed.filter((set) => !isReady(set));
-  const bestOf = groupBestOf(group);
-  const willSwitch = (bestOf === 3 || bestOf === 5) && bestOf !== settings.bestOf;
 
   const start = () => {
     const busy = stationNumbers.filter((n) => isInProgress(stations[String(n)], winTarget));
@@ -38,7 +59,7 @@ export function FinalsPanel(props: {
     setStarted('');
     void nodecg
       .sendMessage('waveCommand', { type: 'startFinals', group: group.id })
-      .then(() => setStarted(`${group.name} を開始しました${willSwitch ? `。先取数を BO${bestOf} に切り替えました` : ''}`))
+      .then(() => setStarted(`${group.name} を開始しました`))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
 
@@ -55,24 +76,40 @@ export function FinalsPanel(props: {
         </thead>
         <tbody>
           {stationNumbers.map((n) => {
-            const sets = setsAtStation(group, n);
+            const sets = assigned(n);
+            const original = setsAtStation(group, n);
+            const changed = sets.length !== original.length || sets.some((set, i) => set.key !== original[i].key);
             const expected = sets.filter(isReady).map((set) => set.key);
             const sequence = stations[String(n)]?.sequence ?? [];
             const running = expected.length > 0 && expected.length === sequence.length && expected.every((key, i) => sequence[i] === key);
+            const slots = Array.from({ length: Math.min(sets.length + 1, SLOTS_PER_STATION) }, (_, slot) => slot);
             return (
               <tr key={n}>
                 <td className="number">{n}</td>
                 <td>
-                  {sets.length === 0 && <span className="muted">試合なし(空表示)</span>}
-                  {sets.map((set, i) => (
-                    <div key={set.key} className={isReady(set) ? '' : 'warning'}>
-                      {sets.length > 1 && <span className="muted">{i + 1} 試合目 </span>}
-                      {matchText(tournament, set)}
+                  {slots.map((slot) => (
+                    <div key={slot} className="finals-slot">
+                      <span className="muted">{slot + 1} 試合目</span>
+                      <select
+                        className={sets[slot] && !isReady(sets[slot]) ? 'warning' : ''}
+                        value={sets[slot]?.key ?? ''}
+                        onChange={(e) =>
+                          send({ type: 'setFinalsSlot', group: group.id, station: n, slot, setKey: e.target.value || null })
+                        }
+                      >
+                        <option value="">{slot === 0 ? '試合なし(空表示)' : 'なし'}</option>
+                        {candidates.map((set) => (
+                          <option key={set.key} value={set.key}>
+                            {matchText(tournament, set)}({originText(set)})
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   ))}
                 </td>
                 <td>
                   {sets.length === 0 ? '' : running ? <span className="ok">開始済み</span> : <span className="muted">未開始</span>}
+                  {changed && <span className="warning"> 変更あり</span>}
                 </td>
               </tr>
             );
@@ -96,9 +133,17 @@ export function FinalsPanel(props: {
           チームが決まっていない試合が {pending.length} あります。「設定」で start.gg から取得し直すと、前のラウンドの結果が入ります。このまま開始すると、その試合は映りません。
         </p>
       )}
-      {willSwitch && <p className="muted">開始すると、先取数を BO{bestOf} に切り替えます(いまは BO{settings.bestOf})。</p>}
       <div className="row" style={{ marginTop: 12 }}>
         <button onClick={start}>{group.name} を開始</button>
+        {edited && (
+          <button
+            onClick={() => {
+              if (window.confirm(`${group.name} の試合の割り振りを start.gg のものに戻しますか?`)) send({ type: 'resetFinals', group: group.id });
+            }}
+          >
+            start.gg の割り振りに戻す
+          </button>
+        )}
         {started && <span className="ok">{started}</span>}
       </div>
     </>

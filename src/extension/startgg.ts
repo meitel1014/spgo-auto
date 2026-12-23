@@ -57,7 +57,6 @@ query FinalSets($groupId: ID!, $page: Int!, $perPage: Int!) {
         identifier
         round
         fullRoundText
-        totalGames
         station { number }
         stream { streamName }
         slots { slotIndex entrant { id name participants { gamerTag } } }

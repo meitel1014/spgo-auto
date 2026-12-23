@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { FinalSet } from '../schemas';
 import {
   compareIdentifiers,
+  effectiveSets,
   finalsGroups,
   finalsLabel,
-  groupBestOf,
   isFinalsKey,
   isReady,
   mapFinalSet,
   parseStationNumber,
   rawFinalSetSchema,
+  resetFinalsGroup,
   roundExtras,
+  roundSets,
+  setFinalsSlot,
   setsAtStation,
 } from './finals';
 
@@ -19,7 +22,6 @@ function raw(overrides: Record<string, unknown>) {
     identifier: 'A',
     round: 1,
     fullRoundText: 'Round 1',
-    totalGames: 5,
     station: { number: 101 },
     stream: null,
     slots: [
@@ -42,7 +44,6 @@ function set(identifier: string, round: number, stationNumber: number | null, ex
     station,
     onStream: false,
     teamIds: ['x', 'y'],
-    bestOf: 5,
     ...extra,
   };
 }
@@ -67,7 +68,7 @@ describe('parseStationNumber', () => {
 });
 
 describe('mapFinalSet', () => {
-  it('上の枠を先にして、Station と WAVE、先取数を読み取る', () => {
+  it('上の枠を先にして、Station と WAVE を読み取る', () => {
     const mapped = mapFinalSet(raw({}), 'g')!;
     expect(mapped.set).toEqual({
       key: 'finals:g:A',
@@ -78,7 +79,6 @@ describe('mapFinalSet', () => {
       station: 1,
       onStream: false,
       teamIds: ['11', '22'],
-      bestOf: 5,
     });
     expect(mapped.entrants.map((e) => e.name)).toEqual(['うえ', 'した']);
   });
@@ -141,10 +141,6 @@ describe('finalsGroups', () => {
     expect(extras.unassigned).toEqual([]);
   });
 
-  it('先取数がそろっていれば、まとまりの先取数として返す', () => {
-    expect(groupBestOf(groups[0])).toBe(5);
-    expect(groupBestOf({ ...groups[0], sets: [set('A', 1, 101), set('B', 1, 102, { bestOf: 3 })] })).toBeNull();
-  });
 });
 
 describe('表示と判定', () => {
@@ -162,5 +158,81 @@ describe('表示と判定', () => {
     expect(isFinalsKey('finals:g:A')).toBe(true);
     expect(isFinalsKey('123:E')).toBe(false);
     expect(isFinalsKey(null)).toBe(false);
+  });
+});
+
+describe('試合の選び直し', () => {
+  const sets = [
+    set('A', 1, 101),
+    set('Q', 1, 101),
+    set('B', 1, 102),
+    set('C', 1, 103),
+    set('R', 1, 201),
+    set('L', 1, null, { onStream: true }),
+    set('AG', 2, 1),
+  ];
+  const [wave1] = finalsGroups(sets);
+  const stations = [1, 3, 5];
+  const ids = (station: number, overrides = {}) => effectiveSets(wave1, station, sets, overrides).map((s) => s.identifier);
+  const key = (identifier: string) => `finals:g:${identifier}`;
+  const change = (overrides: Parameters<typeof setFinalsSlot>[0], station: number, slot: number, identifier: string | null) =>
+    setFinalsSlot(overrides, wave1, sets, stations, { station, slot, setKey: identifier ? key(identifier) : null });
+
+  it('選び直していない Station は、start.gg の割り振りに従う', () => {
+    expect(ids(1)).toEqual(['A', 'Q']);
+    expect(ids(3)).toEqual(['C']);
+    expect(ids(5)).toEqual([]);
+  });
+
+  it('選択肢は同じラウンドの全試合で、別の WAVE や配信台の試合も含む', () => {
+    expect(roundSets(sets, 1).map((s) => s.identifier)).toEqual(['A', 'B', 'C', 'L', 'Q', 'R']);
+  });
+
+  it('1 試合目を別の試合に替える', () => {
+    const overrides = change({}, 3, 0, 'B');
+    expect(ids(3, overrides)).toEqual(['B']);
+    expect(ids(1, overrides)).toEqual(['A', 'Q']);
+  });
+
+  it('試合のない Station に、配信台や別の WAVE の試合を入れる', () => {
+    let overrides = change({}, 5, 0, 'L');
+    overrides = change(overrides, 5, 1, 'R');
+    expect(ids(5, overrides)).toEqual(['L', 'R']);
+  });
+
+  it('ほかの Station に入っている試合を選ぶと、元の Station から外す', () => {
+    const overrides = change({}, 3, 0, 'Q');
+    expect(ids(3, overrides)).toEqual(['Q']);
+    expect(ids(1, overrides)).toEqual(['A']);
+  });
+
+  it('同じ Station の 1 試合目と 2 試合目を入れ替えられる', () => {
+    const overrides = change({}, 1, 0, 'Q');
+    expect(ids(1, overrides)).toEqual(['Q', 'A']);
+  });
+
+  it('試合を外せる', () => {
+    expect(ids(1, change({}, 1, 0, null))).toEqual(['Q']);
+    expect(ids(1, change({}, 1, 1, null))).toEqual(['A']);
+    expect(ids(3, change({}, 3, 0, null))).toEqual([]);
+  });
+
+  it('1 つの Station に入るのは 2 試合まで', () => {
+    const overrides = change({}, 1, 1, 'C');
+    expect(ids(1, overrides)).toEqual(['A', 'C']);
+    expect(ids(3, overrides)).toEqual([]);
+  });
+
+  it('取得し直してなくなった試合は、選び直しから落とす', () => {
+    const overrides = change({}, 5, 0, 'L');
+    const without = sets.filter((s) => s.identifier !== 'L');
+    expect(effectiveSets(wave1, 5, without, overrides)).toEqual([]);
+  });
+
+  it('start.gg の割り振りに戻せる', () => {
+    const overrides = { ...change({}, 3, 0, 'B'), r2w0: { '1': [] } };
+    const reset = resetFinalsGroup(overrides, wave1.id);
+    expect(ids(3, reset)).toEqual(['C']);
+    expect(reset).toEqual({ r2w0: { '1': [] } });
   });
 });

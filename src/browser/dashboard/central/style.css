@@ -76,3 +76,24 @@ td select {
 .dot.connected {
   background: #4ade80;
 }
+
+.finals-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.finals-slot span {
+  white-space: nowrap;
+  width: 5em;
+}
+
+.finals-slot select {
+  flex: 1;
+  min-width: 0;
+}
+
+select.warning {
+  border-color: #fbbf24;
+}

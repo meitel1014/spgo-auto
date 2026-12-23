@@ -27,3 +27,6 @@ export type { TeamEdit, TeamEdits } from './teamEdits';
 
 export { finalsSchema } from './finals';
 export type { FinalSet, Finals } from './finals';
+
+export { finalsOverridesSchema } from './finalsOverrides';
+export type { FinalsOverrides } from './finalsOverrides';

@@ -1,4 +1,11 @@
-import { finalsGroups, groupBestOf, isReady, setsAtStation } from '../domain/finals';
+import {
+  effectiveSets,
+  finalsGroups,
+  isReady,
+  resetFinalsGroup,
+  roundSets,
+  setFinalsSlot,
+} from '../domain/finals';
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
 import { buildDefaultWaves, clearChangedReflections, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
@@ -14,6 +21,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   const wavePlan = nodecg.Replicant('wavePlan');
   const settings = nodecg.Replicant('settings');
   const finals = nodecg.Replicant('finals');
+  const finalsOverrides = nodecg.Replicant('finalsOverrides');
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [], reflected: {} });
@@ -110,25 +118,43 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         wavePlan.value = { waves: plan.waves.filter((_, index) => index !== command.wave), reflected };
         break;
       }
-      case 'startFinals': {
-        const group = finalsGroups(snapshot(finals.value?.sets ?? [])).find((g) => g.id === command.group);
+      case 'setFinalsSlot':
+      case 'resetFinals': {
+        const allSets = snapshot(finals.value?.sets ?? []);
+        const group = finalsGroups(allSets).find((g) => g.id === command.group);
+        const overrides = snapshot(finalsOverrides.value ?? {});
         if (!group) {
           fail('決勝トーナメントのラウンドが見つかりません。start.gg から取得し直してください');
           return;
         }
-        const bestOf = groupBestOf(group);
-        const current = settings.value ? snapshot(settings.value) : null;
-        const switched = current !== null && (bestOf === 3 || bestOf === 5) && bestOf !== current.bestOf;
-        if (switched) settings.value = { ...current, bestOf };
+        if (command.type === 'resetFinals') {
+          finalsOverrides.value = resetFinalsGroup(overrides, group.id);
+          break;
+        }
+        const known = command.setKey === null || roundSets(allSets, group.round).some((set) => set.key === command.setKey);
+        if (!stations.includes(command.station) || !known) {
+          fail('Station か試合が見つかりません');
+          return;
+        }
+        finalsOverrides.value = setFinalsSlot(overrides, group, allSets, stations, command);
+        break;
+      }
+      case 'startFinals': {
+        const allSets = snapshot(finals.value?.sets ?? []);
+        const overrides = snapshot(finalsOverrides.value ?? {});
+        const group = finalsGroups(allSets).find((g) => g.id === command.group);
+        if (!group) {
+          fail('決勝トーナメントのラウンドが見つかりません。start.gg から取得し直してください');
+          return;
+        }
         for (const station of stations) {
-          const cards = setsAtStation(group, station)
+          const cards = effectiveSets(group, station, allSets, overrides)
             .filter(isReady)
             .map((set) => ({ key: set.key, teamIds: set.teamIds }));
           store.startFinals(station, group.name, cards);
           plan.reflected[String(station)] = null;
         }
         wavePlan.value = plan;
-        if (switched) store.reevaluateAll();
         break;
       }
       case 'resetPlan':

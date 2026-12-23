@@ -9,7 +9,6 @@ export const finalSetSchema = z.object({
   station: z.number().int().nullable(),
   onStream: z.boolean(),
   teamIds: z.tuple([z.string().nullable(), z.string().nullable()]),
-  bestOf: z.number().int().nullable(),
 });
 
 export const finalsSchema = z

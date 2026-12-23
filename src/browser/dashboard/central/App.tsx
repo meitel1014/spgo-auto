@@ -8,7 +8,7 @@ import { resolveStationView } from '@/domain/view';
 import type { WaveCommand } from '@/domain/waveCommands';
 import { isInProgress, unassignedBlocks, waveName } from '@/domain/waves';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
-import type { Block, FinalSet, Settings, Stations, Tournament, WavePlan } from '@/schemas';
+import type { Block, FinalSet, FinalsOverrides, Stations, Tournament, WavePlan } from '@/schemas';
 import { FinalsPanel } from './FinalsPanel';
 
 function errorText(e: unknown): string {
@@ -25,11 +25,11 @@ function WaveSection(props: {
   tournament: Tournament;
   plan: WavePlan;
   stations: Stations;
-  settings: Settings;
   finalSets: FinalSet[];
+  finalsOverrides: FinalsOverrides;
   winTarget: number;
 }) {
-  const { stationNumbers, tournament, plan, stations, settings, finalSets, winTarget } = props;
+  const { stationNumbers, tournament, plan, stations, finalSets, finalsOverrides, winTarget } = props;
   const [selected, setSelected] = useState(0);
   const [finalsId, setFinalsId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -105,10 +105,10 @@ function WaveSection(props: {
           key={group.id}
           group={group}
           allSets={finalSets}
+          overrides={finalsOverrides}
           stationNumbers={stationNumbers}
           tournament={tournament}
           stations={stations}
-          settings={settings}
           winTarget={winTarget}
         />
       ) : !wave ? (
@@ -238,12 +238,12 @@ export function App() {
   const stations = useReplicant('stations');
   const settings = useReplicant('settings');
   const finals = useReplicant('finals');
+  const finalsOverrides = useReplicant('finalsOverrides');
 
   if (!tournament || !plan || !stations) return <p className="muted">読み込み中</p>;
 
   const stationNumbers = streamStations(config.streamStationCount);
-  const currentSettings = settings ?? DEFAULT_SETTINGS;
-  const winTarget = winTargetOf(currentSettings);
+  const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
   const finalSets = finals?.sets ?? [];
 
   return (
@@ -253,8 +253,8 @@ export function App() {
         tournament={tournament}
         plan={plan}
         stations={stations}
-        settings={currentSettings}
         finalSets={finalSets}
+        finalsOverrides={finalsOverrides ?? {}}
         winTarget={winTarget}
       />
       <StationList
