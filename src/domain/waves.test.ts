@@ -72,9 +72,15 @@ describe('WAVE の名前', () => {
 });
 
 describe('割り当ての編集', () => {
-  it('同じ WAVE で別の Station に割り当て済みのブロックを選ぶと、元の Station から外す', () => {
+  it('同じブロックを複数の Station に割り当てられる', () => {
     const waves = setAssignment(buildDefaultWaves(blocks(4), TWO), 0, 3, 'b1');
-    expect(waves[0].assignments).toEqual({ '1': null, '3': 'b1' });
+    expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b1' });
+    expect(waves[1].assignments).toEqual({ '1': 'b3', '3': 'b4' });
+  });
+
+  it('ほかの WAVE に入っているブロックも選べる', () => {
+    const waves = setAssignment(buildDefaultWaves(blocks(4), TWO), 0, 3, 'b4');
+    expect(waves[0].assignments).toEqual({ '1': 'b1', '3': 'b4' });
     expect(waves[1].assignments).toEqual({ '1': 'b3', '3': 'b4' });
   });
 
@@ -92,7 +98,7 @@ describe('割り当ての編集', () => {
     const before = buildDefaultWaves(blocks(6), THREE);
     const after = setAssignment(before, 0, 3, 'b1');
     const reflected = { '1': 0, '3': 0, '5': 0 };
-    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': null, '3': null, '5': 0 });
+    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': 0, '3': null, '5': 0 });
   });
 
   it('別の WAVE を反映している Station は、割り当てが変わってもそのままにする', () => {

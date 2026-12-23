@@ -172,11 +172,10 @@ describe('試合の選び直し', () => {
     set('AG', 2, 1),
   ];
   const [wave1] = finalsGroups(sets);
-  const stations = [1, 3, 5];
   const ids = (station: number, overrides = {}) => effectiveSets(wave1, station, sets, overrides).map((s) => s.identifier);
   const key = (identifier: string) => `finals:g:${identifier}`;
   const change = (overrides: Parameters<typeof setFinalsSlot>[0], station: number, slot: number, identifier: string | null) =>
-    setFinalsSlot(overrides, wave1, sets, stations, { station, slot, setKey: identifier ? key(identifier) : null });
+    setFinalsSlot(overrides, wave1, sets, { station, slot, setKey: identifier ? key(identifier) : null });
 
   it('選び直していない Station は、start.gg の割り振りに従う', () => {
     expect(ids(1)).toEqual(['A', 'Q']);
@@ -200,10 +199,10 @@ describe('試合の選び直し', () => {
     expect(ids(5, overrides)).toEqual(['L', 'R']);
   });
 
-  it('ほかの Station に入っている試合を選ぶと、元の Station から外す', () => {
+  it('ほかの Station に入っている試合も選べて、元の Station にも残る', () => {
     const overrides = change({}, 3, 0, 'Q');
     expect(ids(3, overrides)).toEqual(['Q']);
-    expect(ids(1, overrides)).toEqual(['A']);
+    expect(ids(1, overrides)).toEqual(['A', 'Q']);
   });
 
   it('同じ Station の 1 試合目と 2 試合目を入れ替えられる', () => {
@@ -220,7 +219,7 @@ describe('試合の選び直し', () => {
   it('1 つの Station に入るのは 2 試合まで', () => {
     const overrides = change({}, 1, 1, 'C');
     expect(ids(1, overrides)).toEqual(['A', 'C']);
-    expect(ids(3, overrides)).toEqual([]);
+    expect(ids(3, overrides)).toEqual(['C']);
   });
 
   it('取得し直してなくなった試合は、選び直しから落とす', () => {

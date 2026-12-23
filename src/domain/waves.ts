@@ -69,14 +69,7 @@ export function syncWaves(
 export function setAssignment(waves: Wave[], waveIndex: number, station: number, blockId: string | null): Wave[] {
   return waves.map((wave, index) => {
     if (index !== waveIndex) return wave;
-    const assignments = { ...wave.assignments };
-    if (blockId !== null) {
-      for (const key of Object.keys(assignments)) {
-        if (assignments[key] === blockId) assignments[key] = null;
-      }
-    }
-    assignments[String(station)] = blockId;
-    return { ...wave, assignments };
+    return { ...wave, assignments: { ...wave.assignments, [String(station)]: blockId } };
   });
 }
 

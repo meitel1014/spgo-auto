@@ -129,20 +129,9 @@ export function setFinalsSlot(
   overrides: FinalsOverrides,
   group: FinalsGroup,
   allSets: FinalSet[],
-  stations: number[],
   target: { station: number; slot: number; setKey: string | null },
 ): FinalsOverrides {
-  const keysOf = (station: number) => effectiveSets(group, station, allSets, overrides).map((set) => set.key);
-  const next: Record<string, string[]> = { ...(overrides[group.id] ?? {}) };
-  if (target.setKey !== null) {
-    for (const station of stations) {
-      const keys = keysOf(station);
-      if (station !== target.station && keys.includes(target.setKey)) {
-        next[String(station)] = keys.filter((key) => key !== target.setKey);
-      }
-    }
-  }
-  const own = keysOf(target.station);
+  const own = effectiveSets(group, target.station, allSets, overrides).map((set) => set.key);
   const from = target.setKey === null ? -1 : own.indexOf(target.setKey);
   if (target.setKey === null) {
     own.splice(target.slot, 1);
@@ -154,7 +143,7 @@ export function setFinalsSlot(
   } else {
     own.push(target.setKey);
   }
-  next[String(target.station)] = own.slice(0, SLOTS_PER_STATION);
+  const next = { ...(overrides[group.id] ?? {}), [String(target.station)]: own.slice(0, SLOTS_PER_STATION) };
   return { ...overrides, [group.id]: next };
 }
 

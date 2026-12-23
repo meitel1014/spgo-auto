@@ -136,7 +136,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           fail('Station か試合が見つかりません');
           return;
         }
-        finalsOverrides.value = setFinalsSlot(overrides, group, allSets, stations, command);
+        finalsOverrides.value = setFinalsSlot(overrides, group, allSets, command);
         break;
       }
       case 'startFinals': {
