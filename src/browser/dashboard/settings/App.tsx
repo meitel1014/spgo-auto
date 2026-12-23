@@ -94,7 +94,9 @@ function StartggSettings({ settings, tournament }: { settings: Settings; tournam
           summary.fallbackBlocks > 0
             ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました`
             : '';
-        setFetched(`${summary.blocks} ブロック、${summary.teams} チームを取得しました${fallback}`);
+        setFetched(
+          `予選 ${summary.blocks} ブロック、${summary.teams} チーム、決勝トーナメント ${summary.finalSets} 試合を取得しました${fallback}`,
+        );
       }),
     );
   };

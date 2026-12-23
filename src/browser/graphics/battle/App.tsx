@@ -34,6 +34,7 @@ export function App() {
   const stations = useReplicant('stations');
   const tournament = useReplicant('tournament');
   const settings = useReplicant('settings');
+  const finals = useReplicant('finals');
 
   useEffect(() => {
     if (!station) return;
@@ -43,14 +44,14 @@ export function App() {
     return () => clearInterval(id);
   }, [station]);
   const view = station
-    ? resolveStationView(stations?.[String(station)], tournament, winTargetOf(settings ?? DEFAULT_SETTINGS))
+    ? resolveStationView(stations?.[String(station)], tournament, winTargetOf(settings ?? DEFAULT_SETTINGS), finals?.sets)
     : null;
 
   if (!view) return <div className="battle-container" />;
 
   return (
     <div className="battle-container">
-      <FitText className="battle-match-stage" text={view.blockName ? `予選 ${view.blockName}ブロック` : ''} />
+      <FitText className="battle-match-stage" text={view.label ?? ''} />
       <div className="battle-team-names">
         <TeamName side="alpha" view={view.alpha} />
         <TeamName side="bravo" view={view.bravo} />

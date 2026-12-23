@@ -4,6 +4,7 @@ import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
 import { stationParam } from '@/browser/utils/stationParam';
 import type { StationCommand, StationCommandMessage } from '@/domain/commands';
+import { finalsLabel } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
@@ -101,16 +102,43 @@ function GraphicUrl({ station }: { station: number }) {
   );
 }
 
+function SequenceList(props: { station: StationState; tournament: Tournament; onSelect: (cardKey: string) => void }) {
+  const { station, tournament, onSelect } = props;
+  return (
+    <div className="card-list">
+      {station.sequence.map((key, i) => {
+        const card = station.cards[key];
+        if (!card) return null;
+        return (
+          <button key={key} aria-current={station.current === key} onClick={() => onSelect(key)}>
+            <span>{i + 1} 試合目</span>
+            <span className="muted">配信</span>
+            <span>
+              {teamName(tournament, card.teamIds[0])} 対 {teamName(tournament, card.teamIds[1])}
+            </span>
+            <span>
+              {card.wins[0]}-{card.wins[1]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function StationHeader({ station, children }: { station: number; children: ReactNode }) {
   const stations = useReplicant('stations');
   const tournament = useReplicant('tournament');
-  const blockId = stations?.[String(station)]?.blockId;
-  const block = tournament?.blocks.find((b) => b.id === blockId);
+  const finals = useReplicant('finals');
+  const state = stations?.[String(station)];
+  const block = tournament?.blocks.find((b) => b.id === state?.blockId);
+  const finalSet = finals?.sets.find((set) => set.key === (state?.current ?? state?.sequence[0]));
+  const label = block ? `ブロック ${block.name}` : finalSet ? finalsLabel(finalSet) : 'ブロック未割り当て';
 
   return (
     <div className="station-title">
       {children}
-      <span className="muted"> {block ? `ブロック ${block.name}` : 'ブロック未割り当て'}</span>
+      <span className="muted"> {label}</span>
     </div>
   );
 }
@@ -126,7 +154,8 @@ function StationPanel({ station, source }: { station: number; source: StationCom
 
   const state = stations?.[String(station)];
   const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
-  const view = resolveStationView(state, tournament, winTarget);
+  const finals = useReplicant('finals');
+  const view = resolveStationView(state, tournament, winTarget, finals?.sets);
   const now = useNow(Boolean(state?.advanceAt));
 
   if (!state || !tournament) return <p className="muted">読み込み中</p>;
@@ -173,6 +202,8 @@ function StationPanel({ station, source }: { station: number; source: StationCom
         <h2>カードの変更</h2>
         {block ? (
           <CardList block={block} station={state} tournament={tournament} onSelect={(cardKey) => send({ type: 'selectCard', cardKey })} />
+        ) : state.sequence.length > 0 ? (
+          <SequenceList station={state} tournament={tournament} onSelect={(cardKey) => send({ type: 'selectCard', cardKey })} />
         ) : (
           <p className="muted">ブロックを選ぶと、そのブロックのカードが並びます</p>
         )}

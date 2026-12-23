@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useNow } from '@/browser/hooks/useNow';
 import { useReplicant } from '@/browser/hooks/useReplicant';
+import { finalsGroups } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
 import type { WaveCommand } from '@/domain/waveCommands';
 import { isInProgress, unassignedBlocks, waveName } from '@/domain/waves';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
-import type { Block, Stations, Tournament, WavePlan } from '@/schemas';
+import type { Block, FinalSet, Settings, Stations, Tournament, WavePlan } from '@/schemas';
+import { FinalsPanel } from './FinalsPanel';
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -23,16 +25,21 @@ function WaveSection(props: {
   tournament: Tournament;
   plan: WavePlan;
   stations: Stations;
+  settings: Settings;
+  finalSets: FinalSet[];
   winTarget: number;
 }) {
-  const { stationNumbers, tournament, plan, stations, winTarget } = props;
+  const { stationNumbers, tournament, plan, stations, settings, finalSets, winTarget } = props;
   const [selected, setSelected] = useState(0);
+  const [finalsId, setFinalsId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [started, setStarted] = useState('');
 
   const waveIndex = Math.min(selected, Math.max(plan.waves.length - 1, 0));
   const wave = plan.waves[waveIndex];
   const leftover = unassignedBlocks(plan.waves, tournament.blocks);
+  const groups = finalsGroups(finalSets);
+  const group = groups.find((g) => g.id === finalsId);
 
   const send = (command: WaveCommand) => {
     setError('');
@@ -56,12 +63,25 @@ function WaveSection(props: {
       <h2>WAVE と Station の割り当て</h2>
       <div className="row wave-tabs" role="tablist">
         {plan.waves.map((w, index) => (
-          <button key={index} role="tab" aria-selected={index === waveIndex} onClick={() => setSelected(index)}>
+          <button
+            key={index}
+            role="tab"
+            aria-selected={!group && index === waveIndex}
+            onClick={() => {
+              setSelected(index);
+              setFinalsId(null);
+            }}
+          >
             {waveName(w)}
           </button>
         ))}
+        {groups.map((g) => (
+          <button key={g.id} role="tab" aria-selected={g.id === group?.id} onClick={() => setFinalsId(g.id)}>
+            {g.name}
+          </button>
+        ))}
         <button onClick={() => void send({ type: 'addWave' })}>WAVE を追加</button>
-        {wave && (
+        {wave && !group && (
           <button
             onClick={() => {
               if (window.confirm(`${waveName(wave)} を削除しますか?`)) void send({ type: 'removeWave', wave: waveIndex });
@@ -80,7 +100,18 @@ function WaveSection(props: {
       </div>
       {error && <p className="error">{error}</p>}
 
-      {!wave ? (
+      {group ? (
+        <FinalsPanel
+          key={group.id}
+          group={group}
+          allSets={finalSets}
+          stationNumbers={stationNumbers}
+          tournament={tournament}
+          stations={stations}
+          settings={settings}
+          winTarget={winTarget}
+        />
+      ) : !wave ? (
         <p className="muted">WAVE がありません。「設定」で start.gg から取得すると、ブロックを配信 Station の数ずつ区切って作ります</p>
       ) : (
         <>
@@ -133,8 +164,15 @@ function WaveSection(props: {
   );
 }
 
-function StationList(props: { stationNumbers: number[]; tournament: Tournament; plan: WavePlan; stations: Stations; winTarget: number }) {
-  const { stationNumbers, tournament, plan, stations, winTarget } = props;
+function StationList(props: {
+  stationNumbers: number[];
+  tournament: Tournament;
+  plan: WavePlan;
+  stations: Stations;
+  finalSets: FinalSet[];
+  winTarget: number;
+}) {
+  const { stationNumbers, tournament, plan, stations, finalSets, winTarget } = props;
   const stationLogs = useReplicant('stationLogs');
   const graphicStatus = useReplicant('graphicStatus');
   const now = useNow(true);
@@ -148,7 +186,7 @@ function StationList(props: { stationNumbers: number[]; tournament: Tournament; 
             <th className="number">Station</th>
             <th>グラフィック</th>
             <th>WAVE</th>
-            <th>ブロック</th>
+            <th>ブロック / ラウンド</th>
             <th>カード</th>
             <th className="number">スコア</th>
             <th className="number">自動進行</th>
@@ -159,7 +197,7 @@ function StationList(props: { stationNumbers: number[]; tournament: Tournament; 
           {stationNumbers.map((n) => {
             const key = String(n);
             const state = stations[key];
-            const view = resolveStationView(state, tournament, winTarget);
+            const view = resolveStationView(state, tournament, winTarget, finalSets);
             const connected = graphicStatus?.[key] ?? false;
             const reflected = plan.reflected[key];
             const latest = stationLogs?.[key]?.at(-1);
@@ -172,7 +210,7 @@ function StationList(props: { stationNumbers: number[]; tournament: Tournament; 
                   {connected ? '接続中' : '未接続'}
                 </td>
                 <td>{reflected !== null && reflected !== undefined ? (plan.waves[reflected] ? waveName(plan.waves[reflected]) : '') : ''}</td>
-                <td>{view?.blockName ?? ''}</td>
+                <td>{view?.blockName ?? view?.label ?? ''}</td>
                 <td>{view ? `${view.alpha.team.name} 対 ${view.bravo.team.name}` : <span className="muted">カードなし</span>}</td>
                 <td className="number">{view ? `${view.alpha.wins}-${view.bravo.wins}` : ''}</td>
                 <td className="number">{remaining !== null ? `あと ${remaining} 秒` : ''}</td>
@@ -199,16 +237,34 @@ export function App() {
   const plan = useReplicant('wavePlan');
   const stations = useReplicant('stations');
   const settings = useReplicant('settings');
+  const finals = useReplicant('finals');
 
   if (!tournament || !plan || !stations) return <p className="muted">読み込み中</p>;
 
   const stationNumbers = streamStations(config.streamStationCount);
-  const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
+  const currentSettings = settings ?? DEFAULT_SETTINGS;
+  const winTarget = winTargetOf(currentSettings);
+  const finalSets = finals?.sets ?? [];
 
   return (
     <div className="app">
-      <WaveSection stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
-      <StationList stationNumbers={stationNumbers} tournament={tournament} plan={plan} stations={stations} winTarget={winTarget} />
+      <WaveSection
+        stationNumbers={stationNumbers}
+        tournament={tournament}
+        plan={plan}
+        stations={stations}
+        settings={currentSettings}
+        finalSets={finalSets}
+        winTarget={winTarget}
+      />
+      <StationList
+        stationNumbers={stationNumbers}
+        tournament={tournament}
+        plan={plan}
+        stations={stations}
+        finalSets={finalSets}
+        winTarget={winTarget}
+      />
     </div>
   );
 }
