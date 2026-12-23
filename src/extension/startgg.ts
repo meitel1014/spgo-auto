@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { compareIdentifiers, mapFinalSet, rawFinalSetSchema, type RawEntrant } from '../domain/finals';
 import { mapGroup, rawGroupSchema } from '../domain/startggMapping';
 import { selectEvent, type StartggTarget } from '../domain/startggUrl';
-import type { Block, Team, Tournament } from '../schemas';
+import type { Block, FinalSet, Team, Tournament } from '../schemas';
 
 const ENDPOINT = 'https://api.start.gg/gql/alpha';
 const TOKEN_PATH = path.resolve(process.cwd(), 'data/credentials/startgg-pat');
 const GROUPS_PER_PAGE = 12;
+const FINAL_SETS_PER_PAGE = 20;
 const REQUEST_GAP_MS = 400;
 const TIMEOUT_MS = 20_000;
 
@@ -38,6 +40,44 @@ query Groups($phaseId: ID!, $page: Int!, $perPage: Int!) {
     }
   }
 }`;
+
+const FINAL_GROUPS_QUERY = `
+query FinalGroups($phaseId: ID!) {
+  phase(id: $phaseId) {
+    phaseGroups(query: { page: 1, perPage: 20 }) { nodes { id } }
+  }
+}`;
+
+const FINAL_SETS_QUERY = `
+query FinalSets($groupId: ID!, $page: Int!, $perPage: Int!) {
+  phaseGroup(id: $groupId) {
+    sets(page: $page, perPage: $perPage, sortType: ROUND) {
+      pageInfo { totalPages }
+      nodes {
+        identifier
+        round
+        fullRoundText
+        totalGames
+        station { number }
+        stream { streamName }
+        slots { slotIndex entrant { id name participants { gamerTag } } }
+      }
+    }
+  }
+}`;
+
+const finalGroupsResponseSchema = z.object({
+  phase: z.object({ phaseGroups: z.object({ nodes: z.array(z.object({ id: z.coerce.string() })) }) }),
+});
+
+const finalSetsResponseSchema = z.object({
+  phaseGroup: z.object({
+    sets: z.object({
+      pageInfo: z.object({ totalPages: z.number().int() }),
+      nodes: z.array(rawFinalSetSchema),
+    }),
+  }),
+});
 
 const eventResponseSchema = z.object({
   tournament: z
@@ -95,7 +135,46 @@ async function request<T>(token: string, query: string, variables: object, schem
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export type FetchResult = { tournament: Tournament; fallbackBlocks: number };
+export type FetchResult = { tournament: Tournament; finals: FinalSet[]; fallbackBlocks: number };
+
+function teamFromEntrant(entrant: RawEntrant): Team {
+  const players = (entrant.participants ?? []).map((p) => p.gamerTag ?? '');
+  return {
+    id: entrant.id,
+    name: entrant.name,
+    players,
+    startggName: entrant.name,
+    startggPlayers: players,
+    match: 'none',
+  };
+}
+
+async function fetchFinals(token: string, phaseIds: string[], teams: Record<string, Team>): Promise<FinalSet[]> {
+  const finals: FinalSet[] = [];
+  for (const phaseId of phaseIds) {
+    await sleep(REQUEST_GAP_MS);
+    const groups = await request(token, FINAL_GROUPS_QUERY, { phaseId }, finalGroupsResponseSchema);
+    for (const { id: groupId } of groups.phase.phaseGroups.nodes) {
+      for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+        await sleep(REQUEST_GAP_MS);
+        const { phaseGroup } = await request(
+          token,
+          FINAL_SETS_QUERY,
+          { groupId, page, perPage: FINAL_SETS_PER_PAGE },
+          finalSetsResponseSchema,
+        );
+        totalPages = phaseGroup.sets.pageInfo.totalPages;
+        for (const raw of phaseGroup.sets.nodes) {
+          const mapped = mapFinalSet(raw, groupId);
+          if (!mapped) continue;
+          finals.push(mapped.set);
+          for (const entrant of mapped.entrants) teams[entrant.id] ??= teamFromEntrant(entrant);
+        }
+      }
+    }
+  }
+  return finals.sort((a, b) => a.round - b.round || compareIdentifiers(a.identifier, b.identifier));
+}
 
 export async function fetchTournament(target: StartggTarget): Promise<FetchResult> {
   const token = readToken();
@@ -126,5 +205,10 @@ export async function fetchTournament(target: StartggTarget): Promise<FetchResul
       if (!mapped.cardsFromSets) fallbackBlocks++;
     }
   }
-  return { tournament: { teams, blocks, fetchedAt: Date.now() }, fallbackBlocks };
+  const finalPhaseIds = event.phases
+    .filter((p) => p.bracketType === 'SINGLE_ELIMINATION')
+    .sort((a, b) => a.phaseOrder - b.phaseOrder)
+    .map((p) => p.id);
+  const finals = await fetchFinals(token, finalPhaseIds, teams);
+  return { tournament: { teams, blocks, fetchedAt: Date.now() }, finals, fallbackBlocks };
 }

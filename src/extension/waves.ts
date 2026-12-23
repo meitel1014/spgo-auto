@@ -1,3 +1,4 @@
+import { finalsGroups, groupBestOf, isReady, setsAtStation } from '../domain/finals';
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
 import { buildDefaultWaves, clearChangedReflections, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
@@ -12,6 +13,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   const tournament = nodecg.Replicant('tournament');
   const wavePlan = nodecg.Replicant('wavePlan');
   const settings = nodecg.Replicant('settings');
+  const finals = nodecg.Replicant('finals');
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [], reflected: {} });
@@ -33,8 +35,8 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   syncPlan(false);
 
   nodecg.listenFor('fetchTournament', (_data, ack) => {
-    const succeed = (blocks: number, teams: number, fallbackBlocks: number) => {
-      if (ack && !ack.handled) ack(null, { blocks, teams, fallbackBlocks });
+    const succeed = (blocks: number, teams: number, fallbackBlocks: number, finalSets: number) => {
+      if (ack && !ack.handled) ack(null, { blocks, teams, fallbackBlocks, finalSets });
     };
     const fail = (error: string) => {
       if (ack && !ack.handled) ack(error);
@@ -46,12 +48,13 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
     }
     Promise.resolve()
       .then(() => fetchTournament(parseStartggUrl(url)))
-      .then(async ({ tournament: raw, fallbackBlocks }) => {
+      .then(async ({ tournament: raw, finals: finalSets, fallbackBlocks }) => {
         const fetched = await teams.withSheet(raw);
         tournament.value = fetched;
+        finals.value = { sets: finalSets, fetchedAt: Date.now() };
         syncPlan(false);
         log.info(`start.gg から ${fetched.blocks.length} ブロックを取得`);
-        succeed(fetched.blocks.length, Object.keys(fetched.teams).length, fallbackBlocks);
+        succeed(fetched.blocks.length, Object.keys(fetched.teams).length, fallbackBlocks, finalSets.length);
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
@@ -105,6 +108,27 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           ]),
         );
         wavePlan.value = { waves: plan.waves.filter((_, index) => index !== command.wave), reflected };
+        break;
+      }
+      case 'startFinals': {
+        const group = finalsGroups(snapshot(finals.value?.sets ?? [])).find((g) => g.id === command.group);
+        if (!group) {
+          fail('決勝トーナメントのラウンドが見つかりません。start.gg から取得し直してください');
+          return;
+        }
+        const bestOf = groupBestOf(group);
+        const current = settings.value ? snapshot(settings.value) : null;
+        const switched = current !== null && (bestOf === 3 || bestOf === 5) && bestOf !== current.bestOf;
+        if (switched) settings.value = { ...current, bestOf };
+        for (const station of stations) {
+          const cards = setsAtStation(group, station)
+            .filter(isReady)
+            .map((set) => ({ key: set.key, teamIds: set.teamIds }));
+          store.startFinals(station, group.name, cards);
+          plan.reflected[String(station)] = null;
+        }
+        wavePlan.value = plan;
+        if (switched) store.reevaluateAll();
         break;
       }
       case 'resetPlan':

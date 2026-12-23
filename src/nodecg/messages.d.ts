@@ -3,7 +3,7 @@ import type { SettingsPatch, TeamOverride } from '../domain/settingsCommands';
 import type { TeamEditMessage } from '../domain/teamEdits';
 import type { WaveCommand } from '../domain/waveCommands';
 
-export type FetchSummary = { blocks: number; teams: number; fallbackBlocks: number };
+export type FetchSummary = { blocks: number; teams: number; fallbackBlocks: number; finalSets: number };
 
 export type MessageMap = {
   stationCommand: { data: StationCommandMessage; result: null; error: string };

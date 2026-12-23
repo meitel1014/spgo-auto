@@ -4,6 +4,7 @@ import {
   applyCommand,
   applyDetection,
   assignBlock,
+  assignCards,
   clearBlock,
   describeCard,
   emptyStation,
@@ -21,6 +22,7 @@ const TICK_INTERVAL_MS = 1000;
 export type StationStore = {
   detect(station: number, side: Side): { accepted: true } | { accepted: false; reason: string };
   reflectWave(station: number, waveName: string, blockId: string | null): void;
+  startFinals(station: number, name: string, cards: { key: string; teamIds: [string, string] }[]): void;
   reevaluateAll(): void;
   note(station: number, source: LogSource, message: string): void;
 };
@@ -109,6 +111,13 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
       save(station, next);
       const detail = block ? `ブロック ${block.name}、${describeCard(next, current)}` : '割り当てなし';
       log(station, 'wave', `${waveName} を反映(${detail})`);
+    },
+    startFinals(station, name, cards) {
+      const next = assignCards(currentStation(station), cards);
+      save(station, next);
+      const rest = cards.length > 1 ? `、続けて ${cards.length - 1} 試合` : '';
+      const detail = cards.length > 0 ? `${describeCard(next, currentTournament())}${rest}` : '試合なし';
+      log(station, 'wave', `${name} を開始(${detail})`);
     },
     note(station, source, message) {
       if (stationNumbers.includes(station)) log(station, source, message);
