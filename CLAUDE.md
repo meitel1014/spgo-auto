@@ -17,8 +17,10 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 
 - Station 番号がそのまま識別子になる(レプリカントのキー、URL の `station`、トークン)。Station は 2 つで 1 ブロックを担当し、配信設備があるのは奇数番号だけ。配信 Station の一覧は `streamStations(streamStationCount)` で得る。
 - Station の状態を変えるのはサーバーだけ。ブラウザーは `stationCommand` メッセージを送り、拡張が `src/domain/stationState.ts` の `applyCommand` に通して結果を保存する。
+- いまの状態を基準にする操作(`adjustWin`、`swap`、`step`)を送るときは、押したときに見えていた状態(`shownState`)を `seen` に入れる。サーバーの状態と違うかを拡張が `isOutdated` で判定し、違えば断る。
 - `src/domain/` は NodeCG にも時計にも依存しない純粋な関数で、Vitest の対象。振る舞いを変えるときは、先にここのテストを書く。
 - 勝利数はカードのチーム順で持つ。アルファ・ブラボーの入れ替えは `swapped` フラグで表し、勝利数の配列は動かさない。
+- WAVE の「反映済み」は保存しない。割り当てと Station の `blockId` を比べて毎回求める(`isReflected`、`currentWaves`)。
 - 表示するチーム名と選手名は、`applySheet` が start.gg の値(`startggName`、`startggPlayers`)とシートから毎回作り直し、その上に `applyTeamEdits` が手動の修正(`teamEdits`)を重ねる。表示を変えるときは、対応づけの規則(`matchTeams`)、「設定」の手動指定、手動の修正のどれかを変える。手動指定(`sheetData.overrides`)はシートの行番号ではなくリーダーの名前(`players[0]`)で持つ。
 - 決勝トーナメントの試合は `finals` レプリカントに持つ。Station への割り振りは start.gg のステーション番号(百の位が WAVE、下 2 桁が Station)から決め、ラウンドごとのまとまりは `finalsGroups` が作る。カードはブロックを持たず、キーは `finals:` で始まる。画面で選び直した割り振りは `finalsOverrides` に持ち、`effectiveSets` が start.gg の割り振りに重ねる。まとまりの ID は start.gg のフェーズの ID を含むので、別の大会で選び直した割り振りは混ざらない。
 - start.gg とシートの取得は複数の画面から重ねて始まることがある。結果を保存する前に、あとから始まった取得に追い越されていないかを `src/extension/latest.ts` で確かめる。
@@ -28,6 +30,7 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 
 - レプリカントから読んだ値は、複製してから使う。同じオブジェクトを 2 つのレプリカントに入れると NodeCG が例外を投げ、プロセスが終了する。複製には `src/extension/stations.ts` の `snapshot` を使う。
 - ブラウザーでは `useReplicant` フック経由で読む。NodeCG は部分更新を同じオブジェクトに書き込むので、フックが通知のたびに複製して React に渡している。
+- 切断中に送ったメッセージは、socket.io が溜めておき、再接続したときにまとめて送る。ダッシュボードの画面は `ConnectionGuard` で包む。これにより、切断中は操作できなくなり、切断した時点で未送信のメッセージは捨てられる。画面からの `sendMessage` は、切断すると返事が来ないので、`untilDisconnected` で包む。
 - ビルドし直したら NodeCG を再起動する。ダッシュボードの HTML は起動時に読み込まれ、古いファイル名を参照し続ける。
 - `src/schemas/index.ts` から `Schema` で終わる名前で export するのは、レプリカントのスキーマだけ。ビルドがその名前で `schemas/*.json` を生成し、NodeCG が同名のレプリカントに適用する。
 - 保存済みの値がスキーマに合わないと、NodeCG は既定値で置き換える。スキーマを変えるときは、動いている Station の状態が消えることを前提にする。
