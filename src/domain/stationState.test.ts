@@ -8,6 +8,7 @@ import {
   assignCards,
   emptyStation,
   reevaluate,
+  resetScores,
   tick,
   type CommandContext,
 } from './stationState';
@@ -324,5 +325,43 @@ describe('決勝トーナメントのカードの割り当て', () => {
     let station = run(assignCards(emptyStation(), [first]), alphaWin);
     station = assignCards(station, [{ key: 'finals:g:A', teamIds: ['b-1', 'b-4'] }]);
     expect(score(station)).toEqual([0, 0]);
+  });
+});
+
+describe('勝利数のリセット', () => {
+  const played = (): StationState => {
+    const first = run(run(assigned(), alphaWin), { type: 'swap' });
+    return run(run(run(first, { type: 'step', direction: 'next' }), bravoWin), bravoWin);
+  };
+
+  it('表示中のカードだけでなく、前に終えたカードの勝利数も 0 に戻す', () => {
+    const reset = resetScores(played());
+    expect(score(reset)).toEqual([0, 0]);
+    expect(score(run(reset, { type: 'step', direction: 'prev' }))).toEqual([0, 0]);
+  });
+
+  it('アルファ・ブラボーの入れ替えも元に戻す', () => {
+    const before = run(played(), { type: 'step', direction: 'prev' });
+    expect(names(before)).toEqual(['b-2', 'b-1']);
+    expect(names(resetScores(before))).toEqual(['b-1', 'b-2']);
+  });
+
+  it('ブロック、試合の順番、表示中のカードは変えない', () => {
+    const before = played();
+    const { blockId, sequence, cursor, current } = before;
+    expect(resetScores(before)).toMatchObject({ blockId, sequence, cursor, current });
+  });
+
+  it('決着後の自動進行を取り消す', () => {
+    const before = played();
+    expect(tick(before, Infinity)).not.toBeNull();
+    expect(tick(resetScores(before), Infinity)).toBeNull();
+  });
+
+  it('リセットの直後に届いた検出を、二重検出として無視しない', () => {
+    const detected = applyDetection(assigned(), 'alpha', context());
+    if (!detected.accepted) throw new Error(detected.message);
+    expect(applyDetection(detected.station, 'alpha', context()).accepted).toBe(false);
+    expect(applyDetection(resetScores(detected.station), 'alpha', context()).accepted).toBe(true);
   });
 });

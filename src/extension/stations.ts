@@ -9,6 +9,7 @@ import {
   describeCard,
   emptyStation,
   reevaluate,
+  resetScores,
   tick,
   type CommandContext,
 } from '../domain/stationState';
@@ -84,6 +85,14 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
     save(station, result.station);
     log(station, source, result.message);
     succeed();
+  });
+
+  nodecg.listenFor('resetScores', (_data, ack) => {
+    stations.value = Object.fromEntries(
+      Object.entries(snapshot(stations.value ?? {})).map(([station, state]) => [station, resetScores(state)]),
+    );
+    for (const station of stationNumbers) log(station, 'dashboard', 'すべてのカードの勝利数をリセット');
+    if (ack && !ack.handled) ack(null, null);
   });
 
   setInterval(() => {

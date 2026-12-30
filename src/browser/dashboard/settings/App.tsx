@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import type { SettingsPatch, TeamOverride } from '@/domain/settingsCommands';
 import { duplicateNames } from '@/domain/sheetColumns';
+import { streamStations } from '@/domain/stationNumbers';
+import { winTargetOf } from '@/domain/stationState';
 import { matchTeams } from '@/domain/teamMatching';
-import type { Settings, SheetData, Team, TeamMatch, Tournament } from '@/schemas';
+import { isInProgress } from '@/domain/waves';
+import { bundleConfigSchema } from '@/schemas';
+import type { Settings, SheetData, Stations, Team, TeamMatch, Tournament } from '@/schemas';
 
 const MATCH_LABEL: Record<TeamMatch, string> = {
   exact: '一致',
@@ -71,6 +75,38 @@ function MatchSettings({ settings }: { settings: Settings }) {
           保存
         </button>
         {dirty && <span className="warning">未保存の変更があります</span>}
+        {error && <span className="error">{error}</span>}
+      </div>
+    </section>
+  );
+}
+
+function ScoreReset({ settings, stations }: { settings: Settings; stations: Stations }) {
+  const stationNumbers = useMemo(() => streamStations(bundleConfigSchema.parse(nodecg.bundleConfig).streamStationCount), []);
+  const [done, setDone] = useState(false);
+  const { error, busy, run } = useSender();
+
+  const reset = () => {
+    setDone(false);
+    const playing = stationNumbers.filter((n) => isInProgress(stations[String(n)], winTargetOf(settings)));
+    const warning = playing.length > 0 ? `進行中の Station が ${playing.length} あります(Station ${playing.join(', ')})。\n\n` : '';
+    const question = 'すべての Station の、すべてのカードの勝利数を 0 に戻します。アルファ・ブラボーの入れ替えも元に戻ります。取り消しはできません。リセットしますか?';
+    if (!window.confirm(warning + question)) return;
+    void run(() => nodecg.sendMessage('resetScores').then(() => setDone(true)));
+  };
+
+  return (
+    <section className="section">
+      <h2>勝利数のリセット</h2>
+      <p className="muted">
+        リハーサルで付いた勝利数を消すときに使います。すべての Station の、すべてのカードの勝利数を 0
+        に戻します。ブロックの割り当てと、いま表示しているカードは変わりません。
+      </p>
+      <div className="row">
+        <button disabled={busy} onClick={reset}>
+          リセット
+        </button>
+        {done && <span className="ok">勝利数をリセットしました</span>}
         {error && <span className="error">{error}</span>}
       </div>
     </section>
@@ -283,8 +319,9 @@ export function App() {
   const settings = useReplicant('settings');
   const sheetData = useReplicant('sheetData');
   const tournament = useReplicant('tournament');
+  const stations = useReplicant('stations');
 
-  if (!settings || !sheetData || !tournament) return <p className="muted">読み込み中</p>;
+  if (!settings || !sheetData || !tournament || !stations) return <p className="muted">読み込み中</p>;
 
   return (
     <div className="app">
@@ -292,6 +329,7 @@ export function App() {
       <StartggSettings settings={settings} tournament={tournament} />
       <SheetSettings settings={settings} sheetData={sheetData} />
       <TeamMatching tournament={tournament} sheetData={sheetData} />
+      <ScoreReset settings={settings} stations={stations} />
     </div>
   );
 }

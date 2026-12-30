@@ -114,6 +114,13 @@ export function reevaluate(station: StationState, ctx: CommandContext): StationS
   return { ...station, advanceAt: decided ? ctx.now + ctx.settings.holdSeconds * 1000 : null };
 }
 
+export function resetScores(station: StationState): StationState {
+  const cards = Object.fromEntries(
+    Object.entries(station.cards).map(([key, card]) => [key, newCardState(card.teamIds, card.blockId)]),
+  );
+  return { ...station, cards, advanceAt: null, lastDetectionAt: null };
+}
+
 export type IgnoreReason = 'no_card' | 'decided' | 'cooldown';
 
 export type DetectionResult =
