@@ -24,6 +24,39 @@
   color: #4ade80;
 }
 
+.wave-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 12px 16px;
+}
+
+.wave-rows h3 {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 38px;
+}
+
+.wave-tabs button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.wave-name {
+  margin-top: 16px;
+}
+
+.wave-name input {
+  width: 20em;
+  max-width: 100%;
+  margin-left: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 .wave-tabs button[aria-selected='true'] {
   background: var(--accent);
   border-color: var(--accent);
