@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { wavePlanSchema } from '../schemas';
 import type { Block } from '../schemas';
 import { streamStations } from './stationNumbers';
 import { applyCommand, assignBlock, emptyStation } from './stationState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import {
+  autoWaveName,
   buildDefaultWaves,
   currentWaves,
   hasAssignments,
@@ -11,7 +13,8 @@ import {
   isReflected,
   pruneWaves,
   setAssignment,
-  nextWaveLabel,
+  nextLabel,
+  renameWave,
   syncWaves,
   unassignedBlocks,
   waveName,
@@ -59,16 +62,55 @@ describe('WAVE の名前', () => {
 
   it('追加する WAVE には、使われていない最小の番号を付ける', () => {
     const waves = buildDefaultWaves(blocks(6), TWO);
-    expect(nextWaveLabel(waves)).toBe('4');
-    expect(nextWaveLabel(waves.slice(1))).toBe('4');
-    expect(nextWaveLabel([waves[0], waves[2]])).toBe('4');
-    expect(nextWaveLabel([])).toBe('1');
+    expect(nextLabel(waves, autoWaveName)).toBe('4');
+    expect(nextLabel(waves.slice(1), autoWaveName)).toBe('4');
+    expect(nextLabel([waves[0], waves[2]], autoWaveName)).toBe('4');
+    expect(nextLabel([], autoWaveName)).toBe('1');
   });
 
   it('start.gg の記号と重ならない番号を付ける', () => {
     const waves = buildDefaultWaves(blocks(4, (i) => (i < 2 ? 'A' : '3')), TWO);
     expect(waves.map((w) => w.label)).toEqual(['A', '3']);
-    expect(nextWaveLabel(waves)).toBe('4');
+    expect(nextLabel(waves, autoWaveName)).toBe('4');
+  });
+
+  it('入力した名前は、WAVE を付けずにそのまま出す', () => {
+    expect(waveName({ label: '5', name: '敗者復活' })).toBe('敗者復活');
+  });
+
+  it('自動の番号は、入力した名前とも重ならないものを選ぶ', () => {
+    const waves = renameWave(buildDefaultWaves(blocks(4), TWO), 0, 'WAVE 3')!;
+    expect(nextLabel(waves, autoWaveName)).toBe('4');
+  });
+
+  it('前後の空白を除いて保存し、空白だけなら自動の名前に戻す', () => {
+    const waves = buildDefaultWaves(blocks(2), TWO);
+    const named = renameWave(waves, 0, ' 午前 ')!;
+    expect(named[0].name).toBe('午前');
+    expect(renameWave(named, 0, '  ')).toStrictEqual(waves);
+  });
+
+  it('同じ行にある名前には変えられない', () => {
+    const waves = buildDefaultWaves(blocks(4), TWO);
+    expect(renameWave(waves, 0, 'WAVE 2')).toBeNull();
+    const named = renameWave(waves, 1, '午後')!;
+    expect(renameWave(named, 0, '午後')).toBeNull();
+    expect(renameWave(named, 1, '午後')).toEqual(named);
+  });
+
+  it('戻る先の自動の名前がほかの WAVE に使われていれば、名前を消せない', () => {
+    const swapped = renameWave(renameWave(buildDefaultWaves(blocks(4), TWO), 0, '午前')!, 1, 'WAVE 1')!;
+    expect(renameWave(swapped, 0, '')).toBeNull();
+  });
+
+  it('割り当てを変えても、取得し直しても、名前は残る', () => {
+    const named = renameWave(buildDefaultWaves(blocks(4), TWO), 0, '午前')!;
+    expect(syncWaves(setAssignment(named, 0, 1, null), blocks(4), TWO)[0].name).toBe('午前');
+  });
+
+  it('名前のない保存済みの割り当て表も、そのまま読める', () => {
+    const saved = { waves: buildDefaultWaves(blocks(2), TWO) };
+    expect(wavePlanSchema.parse(saved)).toEqual(saved);
   });
 });
 

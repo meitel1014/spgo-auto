@@ -9,7 +9,7 @@ import {
 } from '../domain/finals';
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
+import { autoWaveName, buildDefaultWaves, nextLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
 import type { Tournament, WavePlan } from '../schemas';
 import { detailOf, messageOf } from './errors';
 import { createTurns } from './latest';
@@ -110,7 +110,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         break;
       }
       case 'addWave': {
-        const [empty] = pruneWaves([{ label: nextWaveLabel(plan.waves), assignments: {} }], blocks, stations);
+        const [empty] = pruneWaves([{ label: nextLabel(plan.waves, autoWaveName), assignments: {} }], blocks, stations);
         wavePlan.value = { waves: [...plan.waves, empty] };
         break;
       }

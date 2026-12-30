@@ -5,15 +5,34 @@ function emptyAssignments(stations: number[]): Record<string, string | null> {
   return Object.fromEntries(stations.map((station) => [String(station), null]));
 }
 
-export function waveName(wave: Pick<Wave, 'label'>): string {
-  return `WAVE ${wave.label}`;
+type Named = { label: string; name?: string };
+
+export function autoWaveName(label: string): string {
+  return `WAVE ${label}`;
 }
 
-export function nextWaveLabel(waves: Wave[]): string {
-  const used = new Set(waves.map((wave) => wave.label));
+export function waveName(wave: Named): string {
+  return wave.name ?? autoWaveName(wave.label);
+}
+
+export function nextLabel(waves: Named[], autoName: (label: string) => string): string {
+  const labels = new Set(waves.map((wave) => wave.label));
+  const names = new Set(waves.map((wave) => wave.name));
   let next = waves.length + 1;
-  while (used.has(String(next))) next++;
+  while (labels.has(String(next)) || names.has(autoName(String(next)))) next++;
   return String(next);
+}
+
+export function withName<T extends Named>(wave: T, name: string): T {
+  const renamed = { ...wave, name: name.trim() };
+  if (!renamed.name) delete (renamed as Named).name;
+  return renamed;
+}
+
+export function renameWave(waves: Wave[], waveIndex: number, name: string): Wave[] | null {
+  const renamed = withName(waves[waveIndex], name);
+  const taken = waves.some((wave, index) => index !== waveIndex && waveName(wave) === waveName(renamed));
+  return taken ? null : waves.map((wave, index) => (index === waveIndex ? renamed : wave));
 }
 
 function waveOf(label: string, blocks: Block[], stations: number[]): Wave {
