@@ -58,7 +58,7 @@ export function FinalsPanel(props: {
     if (busy.length > 0 && !window.confirm(warning)) return;
     setError('');
     setStarted('');
-    void untilDisconnected(nodecg.sendMessage('waveCommand', { type: 'startFinals', group: group.id }))
+    void untilDisconnected(nodecg.sendMessage('waveCommand', { type: 'startFinals', tab: group.id }))
       .then(() => setStarted(`${group.name} を開始しました`))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
@@ -94,7 +94,7 @@ export function FinalsPanel(props: {
                         className={sets[slot] && !isReady(sets[slot]) ? 'warning' : ''}
                         value={sets[slot]?.key ?? ''}
                         onChange={(e) =>
-                          send({ type: 'setFinalsSlot', group: group.id, station: n, slot, setKey: e.target.value || null })
+                          send({ type: 'setFinalsSlot', tab: group.id, station: n, slot, setKey: e.target.value || null })
                         }
                       >
                         <option value="">{slot === 0 ? '試合なし(空表示)' : 'なし'}</option>

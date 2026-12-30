@@ -22,5 +22,9 @@ export function createTestNodecg(initial: Record<string, unknown>) {
       (replicants[name] ??= {}).value = value;
     },
     send: (name: string, data: unknown = null) => new Promise<string | null>((resolve) => listeners[name](data, resolve)),
+    ask: (name: string, data: unknown = null) =>
+      new Promise<unknown>((resolve, reject) =>
+        listeners[name](data, (error, result) => (error === null ? resolve(result) : reject(new Error(error)))),
+      ),
   };
 }

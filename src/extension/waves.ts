@@ -1,15 +1,32 @@
+import { randomUUID } from 'node:crypto';
 import {
   carryOverFinals,
-  effectiveSets,
   finalsGroups,
   isReady,
+  isSameTournament,
   resetFinalsGroup,
-  roundSets,
   setFinalsSlot,
 } from '../domain/finals';
+import {
+  addFinalsWave,
+  finalsTabs,
+  renameFinalsWave,
+  setFinalsWaveSlot,
+  tabCandidates,
+  tabSets,
+} from '../domain/finalsWaves';
 import { parseStartggUrl } from '../domain/startggUrl';
-import { waveCommandSchema } from '../domain/waveCommands';
-import { autoWaveName, buildDefaultWaves, nextLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
+import { waveCommandSchema, type WaveSelection } from '../domain/waveCommands';
+import {
+  autoWaveName,
+  buildDefaultWaves,
+  nextLabel,
+  pruneWaves,
+  renameWave,
+  setAssignment,
+  syncWaves,
+  waveName,
+} from '../domain/waves';
 import type { Tournament, WavePlan } from '../schemas';
 import { detailOf, messageOf } from './errors';
 import { createTurns } from './latest';
@@ -18,6 +35,13 @@ import { fetchTournament } from './startgg';
 import type { StationStore } from './stations';
 import type { TeamService } from './teams';
 
+const TAB_NOT_FOUND =
+  '決勝トーナメントの WAVE が見つかりません。別の画面で削除されたか、start.gg の内容が変わっています';
+
+function duplicated(name: string): string {
+  return `「${name.trim() || '自動の名前'}」はほかの WAVE に使われています`;
+}
+
 export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamService, stations: number[]) {
   const log = new nodecg.Logger('spgo-auto:waves');
   const tournament = nodecg.Replicant('tournament');
@@ -25,6 +49,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   const settings = nodecg.Replicant('settings');
   const finals = nodecg.Replicant('finals');
   const finalsOverrides = nodecg.Replicant('finalsOverrides');
+  const finalsWaves = nodecg.Replicant('finalsWaves');
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [] });
@@ -62,6 +87,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         const fetched = teams.withNames(next.tournament);
         tournament.value = fetched;
         finals.value = { sets: snapshot(next.sets), fetchedAt: result.ok ? Date.now() : (finals.value?.fetchedAt ?? null) };
+        if (!isSameTournament(previous.tournament, raw)) finalsWaves.value = { waves: [] };
         syncPlan(false);
         log.info(`start.gg から ${fetched.blocks.length} ブロックを取得`);
         if (!result.ok) log.error(`決勝トーナメントの取得に失敗: ${detailOf(result.cause)}`);
@@ -84,8 +110,8 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   });
 
   nodecg.listenFor('waveCommand', (data, ack) => {
-    const succeed = () => {
-      if (ack && !ack.handled) ack(null, null);
+    const succeed = (added: WaveSelection | null) => {
+      if (ack && !ack.handled) ack(null, added);
     };
     const fail = (error: string) => {
       if (ack && !ack.handled) ack(error);
@@ -98,6 +124,10 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
     const command = parsed.data;
     const plan = currentPlan();
     const { blocks } = currentTournament();
+    const allSets = snapshot(finals.value?.sets ?? []);
+    const overrides = snapshot(finalsOverrides.value ?? {});
+    const addedWaves = snapshot(finalsWaves.value?.waves ?? []);
+    let selection: WaveSelection | null = null;
 
     switch (command.type) {
       case 'setAssignment': {
@@ -112,6 +142,20 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
       case 'addWave': {
         const [empty] = pruneWaves([{ label: nextLabel(plan.waves, autoWaveName), assignments: {} }], blocks, stations);
         wavePlan.value = { waves: [...plan.waves, empty] };
+        selection = { row: 'blocks', wave: plan.waves.length };
+        break;
+      }
+      case 'renameWave': {
+        if (!plan.waves[command.wave]) {
+          fail('WAVE が見つかりません');
+          return;
+        }
+        const waves = renameWave(plan.waves, command.wave, command.name);
+        if (!waves) {
+          fail(duplicated(command.name));
+          return;
+        }
+        wavePlan.value = { waves };
         break;
       }
       case 'removeWave': {
@@ -122,40 +166,65 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         wavePlan.value = { waves: plan.waves.filter((_, index) => index !== command.wave) };
         break;
       }
-      case 'setFinalsSlot':
-      case 'resetFinals': {
-        const allSets = snapshot(finals.value?.sets ?? []);
-        const group = finalsGroups(allSets).find((g) => g.id === command.group);
-        const overrides = snapshot(finalsOverrides.value ?? {});
-        if (!group) {
-          fail('決勝トーナメントのラウンドが見つかりません。start.gg から取得し直してください');
+      case 'addFinalsWave': {
+        const id = randomUUID();
+        finalsWaves.value = { waves: addFinalsWave(addedWaves, id) };
+        selection = { row: 'finals', tab: id };
+        break;
+      }
+      case 'removeFinalsWave':
+      case 'renameFinalsWave': {
+        if (!addedWaves.some((wave) => wave.id === command.id)) {
+          fail(TAB_NOT_FOUND);
           return;
         }
-        if (command.type === 'resetFinals') {
-          finalsOverrides.value = resetFinalsGroup(overrides, group.id);
+        if (command.type === 'removeFinalsWave') {
+          finalsWaves.value = { waves: addedWaves.filter((wave) => wave.id !== command.id) };
           break;
         }
-        const known = command.setKey === null || roundSets(allSets, group).some((set) => set.key === command.setKey);
+        const waves = renameFinalsWave(addedWaves, command.id, command.name, allSets);
+        if (!waves) {
+          fail(duplicated(command.name));
+          return;
+        }
+        finalsWaves.value = { waves };
+        break;
+      }
+      case 'setFinalsSlot': {
+        const tab = finalsTabs(allSets, addedWaves).find((t) => t.id === command.tab);
+        if (!tab) {
+          fail(TAB_NOT_FOUND);
+          return;
+        }
+        const known = command.setKey === null || tabCandidates(tab, allSets).some((set) => set.key === command.setKey);
         if (!stations.includes(command.station) || !known) {
           fail('Station か試合が見つかりません');
           return;
         }
-        finalsOverrides.value = setFinalsSlot(overrides, group, allSets, command);
+        if (tab.kind === 'round') finalsOverrides.value = setFinalsSlot(overrides, tab.group, allSets, command);
+        else finalsWaves.value = { waves: setFinalsWaveSlot(addedWaves, tab.id, allSets, command) };
         break;
       }
-      case 'startFinals': {
-        const allSets = snapshot(finals.value?.sets ?? []);
-        const overrides = snapshot(finalsOverrides.value ?? {});
+      case 'resetFinals': {
         const group = finalsGroups(allSets).find((g) => g.id === command.group);
         if (!group) {
           fail('決勝トーナメントのラウンドが見つかりません。start.gg から取得し直してください');
           return;
         }
+        finalsOverrides.value = resetFinalsGroup(overrides, group.id);
+        break;
+      }
+      case 'startFinals': {
+        const tab = finalsTabs(allSets, addedWaves).find((t) => t.id === command.tab);
+        if (!tab) {
+          fail(TAB_NOT_FOUND);
+          return;
+        }
         for (const station of stations) {
-          const cards = effectiveSets(group, station, allSets, overrides)
+          const cards = tabSets(tab, station, allSets, overrides)
             .filter(isReady)
             .map((set) => ({ key: set.key, teamIds: set.teamIds }));
-          store.startFinals(station, group.name, cards);
+          store.startFinals(station, tab.fullName, cards);
         }
         break;
       }
@@ -175,6 +244,6 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         break;
       }
     }
-    succeed();
+    succeed(selection);
   });
 }

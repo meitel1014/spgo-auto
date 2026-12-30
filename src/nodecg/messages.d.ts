@@ -1,7 +1,7 @@
 import type { StationCommandMessage } from '../domain/commands';
 import type { SettingsPatch, TeamOverride } from '../domain/settingsCommands';
 import type { TeamEditMessage } from '../domain/teamEdits';
-import type { WaveCommand } from '../domain/waveCommands';
+import type { WaveCommand, WaveSelection } from '../domain/waveCommands';
 
 export type FetchSummary = {
   blocks: number;
@@ -15,7 +15,7 @@ export type FetchSummary = {
 
 export type MessageMap = {
   stationCommand: { data: StationCommandMessage; result: null; error: string };
-  waveCommand: { data: WaveCommand; result: null; error: string };
+  waveCommand: { data: WaveCommand; result: WaveSelection | null; error: string };
   fetchTournament: { result: FetchSummary; error: string };
   resetScores: { result: null; error: string };
   graphicHeartbeat: { data: { station: number } };

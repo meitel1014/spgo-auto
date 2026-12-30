@@ -9,11 +9,15 @@ export const waveCommandSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('addWave') }),
   z.object({ type: z.literal('removeWave'), wave: z.number().int().min(0) }),
+  z.object({ type: z.literal('renameWave'), wave: z.number().int().min(0), name: z.string() }),
   z.object({ type: z.literal('resetPlan') }),
-  z.object({ type: z.literal('startFinals'), group: z.string() }),
+  z.object({ type: z.literal('addFinalsWave') }),
+  z.object({ type: z.literal('removeFinalsWave'), id: z.string() }),
+  z.object({ type: z.literal('renameFinalsWave'), id: z.string(), name: z.string() }),
+  z.object({ type: z.literal('startFinals'), tab: z.string() }),
   z.object({
     type: z.literal('setFinalsSlot'),
-    group: z.string(),
+    tab: z.string(),
     station: z.number().int().min(1),
     slot: z.number().int().min(0).max(1),
     setKey: z.string().nullable(),
@@ -27,3 +31,5 @@ export const waveCommandSchema = z.discriminatedUnion('type', [
 ]);
 
 export type WaveCommand = z.infer<typeof waveCommandSchema>;
+
+export type WaveSelection = { row: 'blocks'; wave: number } | { row: 'finals'; tab: string };
