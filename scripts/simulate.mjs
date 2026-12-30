@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { summarizeLatency } from './lib/latency.mjs';
 import { parseStations } from './lib/stations.mjs';
 
 const { values } = parseArgs({
@@ -45,21 +46,24 @@ function report(station, text) {
   console.log(`[${String(elapsed()).padStart(5)}s] Station ${String(station).padStart(2)}: ${text}`);
 }
 
-async function send(station, result) {
+async function send(station, result, latencies) {
+  const sentAt = performance.now();
   const response = await fetch(`${values.url}/api/stations/${station}/result`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-station-token': tokens[String(station)] ?? '' },
     body: JSON.stringify({ result }),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const outcome = await response.json();
+  latencies.push(performance.now() - sentAt);
+  return outcome;
 }
 
 const LABEL = { alpha_win: 'アルファ勝ち', bravo_win: 'ブラボー勝ち' };
 const REASON = { no_card: 'カード未設定', decided: '決着済み', cooldown: '無視秒数以内' };
 
 async function runStation(station) {
-  const stats = { accepted: 0, ignored: 0, skipped: 0, falsePositives: 0 };
+  const stats = { accepted: 0, ignored: 0, skipped: 0, falsePositives: 0, latencies: [] };
   let waiting = false;
   await sleep(Math.random() * Math.min(intervalMs / 4, 10_000));
   for (;;) {
@@ -72,7 +76,7 @@ async function runStation(station) {
     }
     let outcome;
     try {
-      outcome = await send(station, result);
+      outcome = await send(station, result, stats.latencies);
     } catch (error) {
       report(station, `送信に失敗して終了(${error.message})`);
       return stats;
@@ -85,7 +89,7 @@ async function runStation(station) {
       report(station, `${LABEL[result]}を反映${isFalse ? '(誤検知の想定。手で −1 する)' : ''}`);
       if (values.duplicates) {
         await sleep(6000);
-        const again = await send(station, result).catch((error) => ({ status: 'error', reason: error.message }));
+        const again = await send(station, result, stats.latencies).catch((error) => ({ status: 'error', reason: error.message }));
         if (again.status === 'ignored') stats.ignored++;
         report(station, `二重検出を送信 → ${again.status === 'ignored' ? `無視(${REASON[again.reason]})` : again.status}`);
       }
@@ -109,10 +113,13 @@ const stations = values.stations
       .sort((a, b) => a - b);
 console.log(`送信先 ${values.url}、Station ${stations.join(',')}、間隔 ${values.interval} 秒`);
 const results = await Promise.all(stations.map(runStation));
-console.log('\nStation  反映  無視  未送信  誤検知の想定');
+console.log('\nStation  反映  無視  未送信  誤検知の想定  応答の平均(ms)  応答の最大(ms)');
 stations.forEach((station, i) => {
   const s = results[i];
+  const { average, max } = summarizeLatency(s.latencies);
   console.log(
-    `${String(station).padStart(7)}  ${String(s.accepted).padStart(4)}  ${String(s.ignored).padStart(4)}  ${String(s.skipped).padStart(6)}  ${String(s.falsePositives).padStart(4)}`,
+    `${String(station).padStart(7)}  ${String(s.accepted).padStart(4)}  ${String(s.ignored).padStart(4)}  ${String(s.skipped).padStart(6)}  ${String(s.falsePositives).padStart(12)}  ${average.padStart(14)}  ${max.padStart(14)}`,
   );
 });
+const total = summarizeLatency(results.flatMap((s) => s.latencies));
+console.log(`応答時間(すべての Station): 平均 ${total.average} ms、最大 ${total.max} ms`);
