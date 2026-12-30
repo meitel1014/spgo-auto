@@ -40,7 +40,6 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     } catch (error) {
       if (isLatest()) sheetData.value = { ...currentSheet(), error: messageOf(error) };
       log.error(`スプレッドシートの読み込みに失敗: ${messageOf(error)}`);
-      throw error;
     }
   });
 
@@ -53,10 +52,11 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     if (tournament.value) tournament.value = apply(snapshot(tournament.value));
   };
 
+  const reloadSheet = () => reload().then(reapply);
+
   nodecg.listenFor('reloadSheet', (_data, ack) => {
-    reload()
+    reloadSheet()
       .then(() => {
-        reapply();
         if (ack && !ack.handled) ack(null, null);
       })
       .catch((error: unknown) => {
@@ -131,9 +131,8 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
       if (ack && !ack.handled) ack(null, null);
       return;
     }
-    reload()
+    reloadSheet()
       .then(() => {
-        reapply();
         if (ack && !ack.handled) ack(null, null);
       })
       .catch((error: unknown) => {
@@ -141,8 +140,5 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
       });
   });
 
-  return {
-    reloadSheet: () => reload().catch(() => undefined),
-    withNames: apply,
-  };
+  return { reloadSheet, withNames: apply };
 }

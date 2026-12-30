@@ -229,7 +229,7 @@ function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData:
         {busy && <span className="muted">読み込み中</span>}
       </div>
       {error && <p className="error">{error}</p>}
-      {!error && sheetData.error && <p className="error">{sheetData.error}</p>}
+      {sheetData.error && <p className="error">{sheetData.error}</p>}
       {sheetData.loadedAt && sheetData.columns && (
         <p className="muted">
           {new Date(sheetData.loadedAt).toLocaleString('ja-JP')} に {sheetData.teams.length} チームを読み込みました。チーム名の列:

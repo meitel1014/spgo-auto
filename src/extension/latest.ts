@@ -17,13 +17,7 @@ export function joinLatest(task: (isLatest: () => boolean) => Promise<void>): ()
   return () => {
     const own = ++started;
     const isLatest = () => own === started;
-    const running: Promise<void> = task(isLatest).then(
-      () => (isLatest() ? undefined : latest),
-      (error: unknown) => {
-        if (isLatest()) throw error;
-        return latest;
-      },
-    );
+    const running: Promise<void> = task(isLatest).then(() => (isLatest() ? undefined : latest));
     latest = running;
     return running;
   };

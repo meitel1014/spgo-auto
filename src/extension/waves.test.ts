@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBlock, makeTournament } from '../domain/testFixtures';
-import { DEFAULT_SETTINGS } from '../schemas';
-import type { NodeCG } from './nodecg';
+import { DEFAULT_SETTINGS, EMPTY_SHEET_DATA } from '../schemas';
+import type { SheetData, SheetTeam, Tournament } from '../schemas';
 import type { FetchResult } from './startgg';
 import type { StationStore } from './stations';
+import { setupTeams } from './teams';
+import { createTestNodecg } from './testNodecg';
 import { setupWaves } from './waves';
 
 const requests: { finish: (blockId: string) => void; fail: (error: Error) => void }[] = [];
+const sheet: { load: () => Promise<{ teams: SheetTeam[]; columns: NonNullable<SheetData['columns']> }> } = {
+  load: () => Promise.reject(new Error('未設定')),
+};
 
 vi.mock('./startgg', () => ({
   fetchTournament: () =>
@@ -16,36 +21,42 @@ vi.mock('./startgg', () => ({
       requests.push({ finish, fail: reject });
     }),
 }));
+vi.mock('./sheets', () => ({ loadSheetTeams: () => sheet.load() }));
 
 const eventUrl = (name: string) => `https://www.start.gg/tournament/${name}/event/e`;
+const settingsFor = (name: string) => ({ ...DEFAULT_SETTINGS, startggUrl: eventUrl(name), sheet: { url: 'https://docs.google.com/spreadsheets/d/x', sheetTitle: '' } });
+
+function serveSheet(leader: string) {
+  sheet.load = async () => ({
+    teams: [{ row: 2, name: 'チーム保存済み-1', players: [leader, 'ろ', 'は', 'に'] }],
+    columns: { team: 'チーム名', players: ['1', '2', '3', '4'] },
+  });
+}
 
 function setup() {
-  const replicants: Record<string, { value?: unknown }> = { settings: { value: { ...DEFAULT_SETTINGS, startggUrl: eventUrl('a') } } };
-  const listeners: Record<string, (data: unknown, ack: (error: string | null) => void) => void> = {};
-  const nodecg = {
-    Logger: class {
-      info() {}
-      error() {}
-    },
-    Replicant: (name: string) => (replicants[name] ??= {}),
-    listenFor: (name: string, listener: (typeof listeners)[string]) => (listeners[name] = listener),
-  };
-  const teams = { reloadSheet: async () => {}, withNames: <T>(tournament: T) => tournament };
-  setupWaves(nodecg as unknown as NodeCG, {} as StationStore, teams, [1]);
+  const app = createTestNodecg({
+    settings: settingsFor('a'),
+    sheetData: EMPTY_SHEET_DATA,
+    tournament: makeTournament([makeBlock('保存済み', 4)]),
+  });
+  const store = {} as StationStore;
+  setupWaves(app.nodecg, store, setupTeams(app.nodecg, store), [1]);
   return {
-    replicants,
+    ...app,
     fetch: async () => {
       const count = requests.length;
-      const result = new Promise<string | null>((resolve) => listeners.fetchTournament(null, resolve));
+      const result = app.send('fetchTournament');
       await vi.waitFor(() => expect(requests).toHaveLength(count + 1));
       return { ...requests[count], result };
     },
-    blockIds: () => (replicants.tournament.value as FetchResult['tournament'] | undefined)?.blocks.map((block) => block.id),
+    blockIds: () => app.valueOf<Tournament>('tournament').blocks.map((block) => block.id),
+    leaderOnAir: () => app.valueOf<Tournament>('tournament').teams['保存済み-1'].players[0],
   };
 }
 
 beforeEach(() => {
   requests.length = 0;
+  serveSheet('い');
 });
 
 describe('重ねて始まった start.gg の取得', () => {
@@ -72,11 +83,35 @@ describe('重ねて始まった start.gg の取得', () => {
   });
 
   it('取得の途中で URL が変わったら、前の URL の結果を使わない', async () => {
-    const { fetch, blockIds, replicants } = setup();
+    const { fetch, blockIds, setValue } = setup();
     const first = await fetch();
-    replicants.settings.value = { ...DEFAULT_SETTINGS, startggUrl: eventUrl('b') };
+    setValue('settings', settingsFor('b'));
     first.finish('前の大会');
     expect(await first.result).toContain('URL が変わった');
-    expect(blockIds()).toBeUndefined();
+    expect(blockIds()).toEqual(['保存済み']);
+  });
+
+  it('取得した結果を使わないときも、読み直したシートの名前は表示に反映する', async () => {
+    const { fetch, leaderOnAir, setValue } = setup();
+    const first = await fetch();
+    setValue('settings', settingsFor('b'));
+    serveSheet('直した名前');
+    first.finish('前の大会');
+    await first.result;
+    expect(leaderOnAir()).toBe('直した名前');
+  });
+});
+
+describe('シートの読み込みの失敗', () => {
+  it('理由は sheetData に残し、次の読み込みに成功したら消す', async () => {
+    const { fetch, send, valueOf } = setup();
+    sheet.load = () => Promise.reject(new Error('シートが見つかりません'));
+    expect(await send('reloadSheet')).toBeNull();
+    expect(valueOf<SheetData>('sheetData').error).toBe('シートが見つかりません');
+    serveSheet('い');
+    const fetching = await fetch();
+    fetching.finish('新');
+    await fetching.result;
+    expect(valueOf<SheetData>('sheetData').error).toBeNull();
   });
 });
