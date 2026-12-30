@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
+import { untilDisconnected } from '@/browser/utils/untilDisconnected';
 import type { SettingsPatch, TeamOverride } from '@/domain/settingsCommands';
 import { duplicateRows } from '@/domain/sheetColumns';
 import { streamStations } from '@/domain/stationNumbers';
@@ -31,7 +32,7 @@ function useSender() {
   const run = (action: () => Promise<unknown>) => {
     setError('');
     setBusy(true);
-    return action()
+    return untilDisconnected(action())
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   };

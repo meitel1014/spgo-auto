@@ -3,6 +3,7 @@ import { useRemainingSeconds } from '@/browser/hooks/useRemainingSeconds';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
 import { stationParam } from '@/browser/utils/stationParam';
+import { untilDisconnected } from '@/browser/utils/untilDisconnected';
 import type { StationCommand, StationCommandMessage } from '@/domain/commands';
 import { finalsLabel } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
@@ -171,9 +172,9 @@ function StationPanel({ station, source }: { station: number; source: StationCom
   const send = (command: StationCommand) => {
     setEditing(null);
     setError('');
-    nodecg
-      .sendMessage('stationCommand', { station, source, command, seen: shownState(state) })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    untilDisconnected(nodecg.sendMessage('stationCommand', { station, source, command, seen: shownState(state) })).catch((e: unknown) =>
+      setError(e instanceof Error ? e.message : String(e)),
+    );
   };
 
   const block = tournament.blocks.find((b) => b.id === state.blockId);

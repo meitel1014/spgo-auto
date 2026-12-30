@@ -34,6 +34,11 @@ select {
   padding: 6px 12px;
 }
 
+input:disabled,
+select:disabled {
+  opacity: 0.4;
+}
+
 button {
   cursor: pointer;
 }
@@ -45,6 +50,25 @@ button:hover:not(:disabled) {
 button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.connection-guard {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.offline {
+  background: var(--accent-danger);
+  border-radius: var(--radius);
+  color: #fff;
+  font-weight: 700;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .section {

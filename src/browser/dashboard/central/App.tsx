@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useRemainingSeconds } from '@/browser/hooks/useRemainingSeconds';
 import { useReplicant } from '@/browser/hooks/useReplicant';
+import { untilDisconnected } from '@/browser/utils/untilDisconnected';
 import { finalsGroups } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
@@ -44,7 +45,7 @@ function WaveSection(props: {
   const send = (command: WaveCommand) => {
     setError('');
     setStarted('');
-    return nodecg.sendMessage('waveCommand', command).catch((e: unknown) => setError(errorText(e)));
+    return untilDisconnected(nodecg.sendMessage('waveCommand', command)).catch((e: unknown) => setError(errorText(e)));
   };
 
   const start = () => {
@@ -54,8 +55,7 @@ function WaveSection(props: {
     const name = waveName(wave);
     setError('');
     setStarted('');
-    void nodecg
-      .sendMessage('waveCommand', { type: 'reflect', wave: waveIndex, stations: stationNumbers })
+    void untilDisconnected(nodecg.sendMessage('waveCommand', { type: 'reflect', wave: waveIndex, stations: stationNumbers }))
       .then(() => setStarted(`${name} を開始しました`))
       .catch((e: unknown) => setError(errorText(e)));
   };

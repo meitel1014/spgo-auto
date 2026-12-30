@@ -1,6 +1,7 @@
 import './CardPanel.css';
 import type { KeyboardEvent } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
+import { untilDisconnected } from '@/browser/utils/untilDisconnected';
 import type { Side, StationCommand, StationCommandMessage } from '@/domain/commands';
 import { PLAYER_SLOTS, type TeamFieldEdit } from '@/domain/teamEdits';
 import type { SideView, StationView } from '@/domain/view';
@@ -35,9 +36,9 @@ export function CardPanel(props: {
   const submit = (side: Side, edit: TeamFieldEdit) => {
     onEdit(null);
     onError('');
-    nodecg
-      .sendMessage('editTeam', { station, source, teamId: sideView(side).team.id, edit })
-      .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+    untilDisconnected(nodecg.sendMessage('editTeam', { station, source, teamId: sideView(side).team.id, edit })).catch((e: unknown) =>
+      onError(e instanceof Error ? e.message : String(e)),
+    );
   };
 
   const toEdit = (target: Target, value: string | null): TeamFieldEdit =>

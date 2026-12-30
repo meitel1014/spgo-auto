@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { untilDisconnected } from '@/browser/utils/untilDisconnected';
 import {
   effectiveSets,
   isReady,
@@ -47,7 +48,7 @@ export function FinalsPanel(props: {
   const send = (command: WaveCommand) => {
     setError('');
     setStarted('');
-    void nodecg.sendMessage('waveCommand', command).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    void untilDisconnected(nodecg.sendMessage('waveCommand', command)).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   const pending = streamed.filter((set) => !isReady(set));
 
@@ -57,8 +58,7 @@ export function FinalsPanel(props: {
     if (busy.length > 0 && !window.confirm(warning)) return;
     setError('');
     setStarted('');
-    void nodecg
-      .sendMessage('waveCommand', { type: 'startFinals', group: group.id })
+    void untilDisconnected(nodecg.sendMessage('waveCommand', { type: 'startFinals', group: group.id }))
       .then(() => setStarted(`${group.name} を開始しました`))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
