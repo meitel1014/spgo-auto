@@ -59,6 +59,11 @@ describe('列の見つけ方', () => {
     expect(() => readSheet([[...HEADERS, 'プレイヤー名：Player2']])).toThrow('見出しが「プレイヤー名：Player2」の列が 2 つ以上あります');
   });
 
+  it('同じ見出しの 2 列がどちらも左から 4 つに入るときも、エラーにする', () => {
+    const headers = ['チーム名', 'プレイヤー名(リーダー)', 'プレイヤー名(リーダー)', 'プレイヤー名：Player2', 'プレイヤー名：Player3', 'プレイヤー名：Player4'];
+    expect(() => readSheet([headers])).toThrow('見出しが「プレイヤー名(リーダー)」の列が 2 つ以上あります');
+  });
+
   it('5 つ目以降の選手名の列は、見出しが違えば使わない', () => {
     const { teams } = readSheet([[...HEADERS, 'プレイヤー名：控え'], [...row('あか'), 'e']]);
     expect(teams[0].players).toEqual(['a', 'b', 'c', 'd']);

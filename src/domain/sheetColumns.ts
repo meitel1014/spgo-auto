@@ -10,14 +10,17 @@ export type SheetColumns = { team: string; players: string[] };
 function detectColumns(headers: string[]): { team: number; players: number[] } {
   const team = headers.indexOf(TEAM_HEADER);
   if (team < 0) throw new Error(`見出しが「${TEAM_HEADER}」の列が見つかりません`);
-  const players = headers
-    .flatMap((header, index) => (header.startsWith(PLAYER_HEADER_PREFIX) ? [index] : []))
-    .slice(0, PLAYER_SLOTS);
+  const candidates = headers.flatMap((header, index) => (header.startsWith(PLAYER_HEADER_PREFIX) ? [index] : []));
+  const players = candidates.slice(0, PLAYER_SLOTS);
   if (players.length < PLAYER_SLOTS) {
     throw new Error(`見出しが「${PLAYER_HEADER_PREFIX}」で始まる列が ${PLAYER_SLOTS} つ必要です(${players.length} つ見つかりました)`);
   }
   const used = [team, ...players];
-  const ambiguous = headers.find((header, index) => !used.includes(index) && used.some((column) => headers[column] === header));
+  const ambiguous = headers.find(
+    (header, index) =>
+      (candidates.length > PLAYER_SLOTS || !used.includes(index)) &&
+      used.some((column) => column !== index && headers[column] === header),
+  );
   if (ambiguous) throw new Error(`見出しが「${ambiguous}」の列が 2 つ以上あります。使わない列の見出しを変えてください`);
   return { team, players };
 }
