@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FinalSet } from '../schemas';
+import { makeBlock, makeTournament } from './testFixtures';
 import {
+  carryOverFinals,
   compareIdentifiers,
   effectiveSets,
   finalsGroups,
@@ -32,11 +34,14 @@ function raw(overrides: Record<string, unknown>) {
   });
 }
 
+const PHASE = { id: '9', name: '決勝', order: 2 };
+
 function set(identifier: string, round: number, stationNumber: number | null, extra: Partial<FinalSet> = {}): FinalSet {
   const { wave, station } = parseStationNumber(stationNumber);
   const roundText = extra.roundText ?? `Round ${round}`;
   return {
     key: `finals:g:${identifier}`,
+    phase: PHASE,
     identifier,
     round,
     roundText,
@@ -69,9 +74,10 @@ describe('parseStationNumber', () => {
 
 describe('mapFinalSet', () => {
   it('上の枠を先にして、Station と WAVE を読み取る', () => {
-    const mapped = mapFinalSet(raw({}), 'g')!;
+    const mapped = mapFinalSet(raw({}), 'g', PHASE)!;
     expect(mapped.set).toEqual({
       key: 'finals:g:A',
+      phase: PHASE,
       identifier: 'A',
       round: 1,
       roundText: 'Round 1',
@@ -84,19 +90,19 @@ describe('mapFinalSet', () => {
   });
 
   it('配信台の試合は、Station が空で配信ありになる', () => {
-    const { set: mapped } = mapFinalSet(raw({ station: null, stream: { streamName: 'main' } }), 'g')!;
+    const { set: mapped } = mapFinalSet(raw({ station: null, stream: { streamName: 'main' } }), 'g', PHASE)!;
     expect(mapped).toMatchObject({ station: null, wave: null, onStream: true });
   });
 
   it('チームが決まっていない枠は空にする', () => {
-    const { set: mapped } = mapFinalSet(raw({ slots: [{ slotIndex: 0, entrant: null }, { slotIndex: 1, entrant: null }] }), 'g')!;
+    const { set: mapped } = mapFinalSet(raw({ slots: [{ slotIndex: 0, entrant: null }, { slotIndex: 1, entrant: null }] }), 'g', PHASE)!;
     expect(mapped.teamIds).toEqual([null, null]);
     expect(isReady(mapped)).toBe(false);
   });
 
   it('識別子やラウンドのない試合は読み飛ばす', () => {
-    expect(mapFinalSet(raw({ identifier: null }), 'g')).toBeNull();
-    expect(mapFinalSet(raw({ round: null }), 'g')).toBeNull();
+    expect(mapFinalSet(raw({ identifier: null }), 'g', PHASE)).toBeNull();
+    expect(mapFinalSet(raw({ round: null }), 'g', PHASE)).toBeNull();
   });
 });
 
@@ -117,10 +123,10 @@ describe('finalsGroups', () => {
 
   it('1 回戦は WAVE ごとに、2 回戦以降はラウンドごとにまとめる', () => {
     expect(groups.map((g) => [g.id, g.name])).toEqual([
-      ['r1w1', '決勝トーナメント 1回戦 WAVE 1'],
-      ['r1w2', '決勝トーナメント 1回戦 WAVE 2'],
-      ['r2w0', '決勝トーナメント 2回戦'],
-      ['r4w0', '決勝トーナメント 準々決勝'],
+      ['9:r1w1', '決勝トーナメント 1回戦 WAVE 1'],
+      ['9:r1w2', '決勝トーナメント 1回戦 WAVE 2'],
+      ['9:r2w0', '決勝トーナメント 2回戦'],
+      ['9:r4w0', '決勝トーナメント 準々決勝'],
     ]);
   });
 
@@ -140,14 +146,71 @@ describe('finalsGroups', () => {
     expect(extras.notStreamed.map((s) => s.identifier)).toEqual(['B']);
     expect(extras.unassigned).toEqual([]);
   });
+});
 
+describe('トーナメントのフェーズが 2 つある大会', () => {
+  const upper = { id: '20', name: '上位トーナメント', order: 2 };
+  const lower = { id: '10', name: '下位トーナメント', order: 3 };
+  const sets = [
+    set('A', 1, 1, { phase: lower, key: 'finals:l:A' }),
+    set('B', 1, null, { phase: lower, key: 'finals:l:B', onStream: true }),
+    set('A', 1, 1, { phase: upper, key: 'finals:u:A' }),
+    set('B', 2, 1, { phase: upper, key: 'finals:u:B' }),
+  ];
+  const groups = finalsGroups(sets);
+
+  it('同じラウンドでもフェーズごとに分け、フェーズの順に、フェーズの名前で並べる', () => {
+    expect(groups.map((g) => [g.id, g.name])).toEqual([
+      ['20:r1w0', '上位トーナメント 1回戦'],
+      ['20:r2w0', '上位トーナメント 2回戦'],
+      ['10:r1w0', '下位トーナメント 1回戦'],
+    ]);
+    expect(setsAtStation(groups[0], 1).map((s) => s.key)).toEqual(['finals:u:A']);
+  });
+
+  it('選択肢と、映らない試合の一覧に、別のフェーズの試合を混ぜない', () => {
+    expect(roundSets(sets, groups[0]).map((s) => s.key)).toEqual(['finals:u:A']);
+    expect(roundExtras(sets, groups[0], [1]).onStream).toEqual([]);
+    expect(roundExtras(sets, groups[2], [1]).onStream.map((s) => s.key)).toEqual(['finals:l:B']);
+  });
+});
+
+describe('carryOverFinals', () => {
+  const previous = makeTournament([makeBlock('b1', 4), makeBlock('b2', 4)]);
+  const finalist = { ...previous.teams['b1-1'], id: '決勝だけの対戦相手' };
+  previous.teams[finalist.id] = finalist;
+  const sets = [set('A', 1, 1, { teamIds: ['b1-1', finalist.id] }), set('B', 2, 1, { teamIds: [null, null] })];
+
+  it('同じ大会を取得し直したときは、前回の決勝の試合と、そこに出るチームを残す', () => {
+    const next = makeTournament([makeBlock('b1', 4)]);
+    next.teams['b1-1'].startggName = '新しい名前';
+    const kept = carryOverFinals({ tournament: previous, sets }, next);
+    expect(kept.sets).toEqual(sets);
+    expect(kept.tournament.teams[finalist.id]).toEqual(finalist);
+    expect(kept.tournament.teams['b1-1'].startggName).toBe('新しい名前');
+    expect(kept.tournament.teams['b2-1']).toBeUndefined();
+  });
+
+  it('別の大会に変わったときは、前の大会の決勝を残さない', () => {
+    const next = makeTournament([makeBlock('別の大会', 4)]);
+    expect(carryOverFinals({ tournament: previous, sets }, next)).toEqual({ tournament: next, sets: [] });
+  });
 });
 
 describe('表示と判定', () => {
   it('ラウンドの名前を日本語にする', () => {
-    expect(finalsLabel({ round: 3, roundText: 'Round 3' })).toBe('決勝トーナメント 3回戦');
-    expect(finalsLabel({ round: 5, roundText: 'Semi-Final' })).toBe('決勝トーナメント 準決勝');
-    expect(finalsLabel({ round: 6, roundText: 'Final' })).toBe('決勝トーナメント 決勝');
+    expect(finalsLabel({ roundText: 'Round 3' })).toBe('決勝トーナメント 3回戦');
+    expect(finalsLabel({ roundText: 'Semi-Final' })).toBe('決勝トーナメント 準決勝');
+    expect(finalsLabel({ roundText: 'Final' })).toBe('決勝トーナメント 決勝');
+  });
+
+  it('決勝の次のラウンドとして返る 3 位決定戦を、回戦の名前にしない', () => {
+    expect(finalsLabel({ roundText: '3rd Place Tiebreak' })).toBe('決勝トーナメント 3位決定戦');
+    expect(finalsLabel({ roundText: 'Third Place Match' })).toBe('決勝トーナメント 3位決定戦');
+  });
+
+  it('知らないラウンド名は、回戦に直さず start.gg の文言のまま出す', () => {
+    expect(finalsLabel({ roundText: '5th Place Tiebreak' })).toBe('決勝トーナメント 5th Place Tiebreak');
   });
 
   it('識別子は A〜Z のあとに AA〜 が続く順に並べる', () => {
@@ -184,7 +247,7 @@ describe('試合の選び直し', () => {
   });
 
   it('選択肢は同じラウンドの全試合で、別の WAVE や配信台の試合も含む', () => {
-    expect(roundSets(sets, 1).map((s) => s.identifier)).toEqual(['A', 'B', 'C', 'L', 'Q', 'R']);
+    expect(roundSets(sets, wave1).map((s) => s.identifier)).toEqual(['A', 'B', 'C', 'L', 'Q', 'R']);
   });
 
   it('1 試合目を別の試合に替える', () => {
@@ -228,10 +291,16 @@ describe('試合の選び直し', () => {
     expect(effectiveSets(wave1, 5, without, overrides)).toEqual([]);
   });
 
+  it('別の大会での選び直しは、同じラウンドでも使わない', () => {
+    const overrides = change({}, 1, 0, 'B');
+    const next = sets.map((s) => ({ ...s, phase: { ...PHASE, id: '10' } }));
+    expect(effectiveSets(finalsGroups(next)[0], 1, next, overrides).map((s) => s.identifier)).toEqual(['A', 'Q']);
+  });
+
   it('start.gg の割り振りに戻せる', () => {
-    const overrides = { ...change({}, 3, 0, 'B'), r2w0: { '1': [] } };
+    const overrides = { ...change({}, 3, 0, 'B'), '9:r2w0': { '1': [] } };
     const reset = resetFinalsGroup(overrides, wave1.id);
     expect(ids(3, reset)).toEqual(['C']);
-    expect(reset).toEqual({ r2w0: { '1': [] } });
+    expect(reset).toEqual({ '9:r2w0': { '1': [] } });
   });
 });

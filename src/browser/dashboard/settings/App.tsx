@@ -6,6 +6,7 @@ import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
 import { leaderOf, matchTeams, normalizeName } from '@/domain/teamMatching';
 import { isInProgress } from '@/domain/waves';
+import type { FetchSummary } from '@/nodecg/messages';
 import { bundleConfigSchema } from '@/schemas';
 import type { Settings, SheetData, SheetTeam, Stations, Team, TeamMatch, Tournament } from '@/schemas';
 
@@ -113,23 +114,33 @@ function ScoreReset({ settings, stations }: { settings: Settings; stations: Stat
   );
 }
 
+function fetchWarnings(summary: FetchSummary): string[] {
+  const { finalsError, finalSets, seededBlocks, emptyBlocks, skippedFinals } = summary;
+  const warnings: string[] = [];
+  if (finalsError) {
+    const kept = finalSets > 0 ? `前回取得した ${finalSets} 試合をそのまま使います` : '決勝トーナメントの試合はありません';
+    warnings.push(`決勝トーナメントは取得できませんでした(${finalsError})。${kept}`);
+  }
+  if (emptyBlocks.length > 0) {
+    warnings.push(`カードのないブロックが ${emptyBlocks.length} あります(${emptyBlocks.join('、')})。start.gg にチームと試合が登録されているか確かめてください`);
+  }
+  if (seededBlocks > 0) warnings.push(`${seededBlocks} ブロックは試合が取れず、シードからカードを組み立てました`);
+  if (skippedFinals > 0) warnings.push(`決勝トーナメントの ${skippedFinals} 試合は、識別子かラウンドがないので読み飛ばしました`);
+  return warnings;
+}
+
 function StartggSettings({ settings, tournament }: { settings: Settings; tournament: Tournament }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [fetched, setFetched] = useState('');
+  const [summary, setSummary] = useState<FetchSummary | null>(null);
   const { error, busy, run } = useSender();
   const value = draft ?? settings.startggUrl;
 
   const fetchNow = () => {
-    setFetched('');
+    setSummary(null);
     void run(async () => {
       await nodecg.sendMessage('updateSettings', { startggUrl: value });
       setDraft(null);
-      const summary = await nodecg.sendMessage('fetchTournament');
-      const fallback =
-        summary.fallbackBlocks > 0 ? `。うち ${summary.fallbackBlocks} ブロックは試合が取れず、シードからカードを組み立てました` : '';
-      setFetched(
-        `予選 ${summary.blocks} ブロック、${summary.teams} チーム、決勝トーナメント ${summary.finalSets} 試合を取得しました${fallback}`,
-      );
+      setSummary(await nodecg.sendMessage('fetchTournament'));
     });
   };
 
@@ -153,7 +164,18 @@ function StartggSettings({ settings, tournament }: { settings: Settings; tournam
         {busy && <span className="muted">取得中</span>}
       </div>
       {error && <p className="error">{error}</p>}
-      {fetched && <p className="ok">{fetched}</p>}
+      {summary && (
+        <p className="ok">
+          予選 {summary.blocks} ブロック、{summary.teams} チーム
+          {!summary.finalsError && `、決勝トーナメント ${summary.finalSets} 試合`}を取得しました
+        </p>
+      )}
+      {summary &&
+        fetchWarnings(summary).map((warning) => (
+          <p key={warning} className="warning">
+            {warning}
+          </p>
+        ))}
       <p className="muted">
         いまのデータ: {tournament.blocks.length} ブロック、{Object.keys(tournament.teams).length} チーム
         {tournament.fetchedAt ? `(${new Date(tournament.fetchedAt).toLocaleString('ja-JP')} に取得)` : '(start.gg からは未取得)'}

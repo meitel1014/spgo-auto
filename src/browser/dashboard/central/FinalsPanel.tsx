@@ -39,7 +39,7 @@ export function FinalsPanel(props: {
   const [started, setStarted] = useState('');
 
   const extras = roundExtras(allSets, group, stationNumbers);
-  const candidates = roundSets(allSets, group.round);
+  const candidates = roundSets(allSets, group);
   const assigned = (n: number) => effectiveSets(group, n, allSets, overrides);
   const streamed = stationNumbers.flatMap(assigned);
   const edited = Object.keys(overrides[group.id] ?? {}).length > 0;

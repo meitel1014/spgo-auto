@@ -1,3 +1,16 @@
+export function createTurns(): () => () => boolean {
+  let started = 0;
+  let adopted = 0;
+  return () => {
+    const own = ++started;
+    return () => {
+      if (own < adopted) return false;
+      adopted = own;
+      return true;
+    };
+  };
+}
+
 export function joinLatest(task: (isLatest: () => boolean) => Promise<void>): () => Promise<void> {
   let started = 0;
   let latest = Promise.resolve();

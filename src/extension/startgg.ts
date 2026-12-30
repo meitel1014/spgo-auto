@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { compareIdentifiers, mapFinalSet, rawFinalSetSchema, type RawEntrant } from '../domain/finals';
+import { compareSets, mapFinalSet, rawFinalSetSchema } from '../domain/finals';
 import { mapGroup, rawGroupSchema } from '../domain/startggMapping';
+import { nodeList, pagedNodes, readStartggResponse, teamFromEntrant } from '../domain/startggResponse';
 import { selectEvent, type StartggTarget } from '../domain/startggUrl';
-import type { Block, FinalSet, Team, Tournament } from '../schemas';
+import type { Block, FinalSet, FinalsPhase, Team, Tournament } from '../schemas';
+import { messageOf } from './errors';
 
 const ENDPOINT = 'https://api.start.gg/gql/alpha';
 const TOKEN_PATH = path.resolve(process.cwd(), 'data/credentials/startgg-pat');
@@ -33,7 +35,7 @@ query Groups($phaseId: ID!, $page: Int!, $perPage: Int!) {
         seeds(query: { page: 1, perPage: 8 }) {
           nodes { groupSeedNum entrant { id name participants { gamerTag } } }
         }
-        sets(page: 1, perPage: 10) {
+        sets(page: 1, perPage: 28) {
           nodes { identifier round slots { slotIndex seed { groupSeedNum } } }
         }
       }
@@ -66,16 +68,11 @@ query FinalSets($groupId: ID!, $page: Int!, $perPage: Int!) {
 }`;
 
 const finalGroupsResponseSchema = z.object({
-  phase: z.object({ phaseGroups: z.object({ nodes: z.array(z.object({ id: z.coerce.string() })) }) }),
+  phase: z.object({ phaseGroups: nodeList(z.object({ id: z.coerce.string() })) }),
 });
 
 const finalSetsResponseSchema = z.object({
-  phaseGroup: z.object({
-    sets: z.object({
-      pageInfo: z.object({ totalPages: z.number().int() }),
-      nodes: z.array(rawFinalSetSchema),
-    }),
-  }),
+  phaseGroup: z.object({ sets: pagedNodes(rawFinalSetSchema).nullable() }),
 });
 
 const eventResponseSchema = z.object({
@@ -100,60 +97,64 @@ const eventResponseSchema = z.object({
 });
 
 const groupsResponseSchema = z.object({
-  phase: z.object({
-    phaseGroups: z.object({
-      pageInfo: z.object({ totalPages: z.number().int() }),
-      nodes: z.array(rawGroupSchema),
-    }),
-  }),
+  phase: z.object({ phaseGroups: pagedNodes(rawGroupSchema) }),
 });
 
 function readToken(): string {
   const fromEnv = process.env.STARTGG_PAT?.trim();
-  if (fromEnv) return fromEnv;
-  if (!fs.existsSync(TOKEN_PATH)) {
+  if (!fromEnv && !fs.existsSync(TOKEN_PATH)) {
     throw new Error('start.gg のトークンがありません(環境変数 STARTGG_PAT か data/credentials/startgg-pat)');
   }
-  return fs.readFileSync(TOKEN_PATH, 'utf-8').trim();
+  const token = fromEnv || fs.readFileSync(TOKEN_PATH, 'utf-8').trim();
+  // fetch は使えない文字を含むヘッダーを、値ごとエラーの文言に載せる
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error('start.gg のトークンに使えない文字(空白、改行、全角文字など)が入っています。環境変数 STARTGG_PAT か data/credentials/startgg-pat を確かめてください');
+  }
+  return token;
 }
 
-async function request<T>(token: string, query: string, variables: object, schema: z.ZodType<T>): Promise<T> {
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(
+  token: string,
+  query: string,
+  variables: object,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+): Promise<T> {
   const response = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (response.status === 429) throw new Error('start.gg の回数制限に達しました。1 分ほど待って再取得してください');
-  if (response.status === 401 || response.status === 403) throw new Error('start.gg のトークンが無効です');
-  if (!response.ok) throw new Error(`start.gg が HTTP ${response.status} を返しました`);
-  const body = (await response.json()) as { data?: unknown; errors?: { message?: string }[] };
-  if (body.errors?.length) throw new Error(`start.gg のエラー: ${body.errors[0].message ?? '不明'}`);
-  return schema.parse(body.data);
+  return readStartggResponse(response.status, parseJson(await response.text()), schema);
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export type FetchResult = { tournament: Tournament; finals: FinalSet[]; fallbackBlocks: number };
+export type FinalsResult = { ok: true; sets: FinalSet[]; skipped: number } | { ok: false; error: string; cause: unknown };
 
-function teamFromEntrant(entrant: RawEntrant): Team {
-  const players = (entrant.participants ?? []).map((p) => p.gamerTag ?? '');
-  return {
-    id: entrant.id,
-    name: entrant.name,
-    players,
-    startggName: entrant.name,
-    startggPlayers: players,
-    match: 'none',
-  };
-}
+export type FetchResult = {
+  tournament: Tournament;
+  finals: FinalsResult;
+  seededBlocks: number;
+  emptyBlocks: string[];
+};
 
-async function fetchFinals(token: string, phaseIds: string[], teams: Record<string, Team>): Promise<FinalSet[]> {
-  const finals: FinalSet[] = [];
-  for (const phaseId of phaseIds) {
+async function fetchFinals(token: string, phases: FinalsPhase[]) {
+  const sets: FinalSet[] = [];
+  const teams: Record<string, Team> = {};
+  let skipped = 0;
+  for (const phase of phases) {
     await sleep(REQUEST_GAP_MS);
-    const groups = await request(token, FINAL_GROUPS_QUERY, { phaseId }, finalGroupsResponseSchema);
-    for (const { id: groupId } of groups.phase.phaseGroups.nodes) {
+    const groups = await request(token, FINAL_GROUPS_QUERY, { phaseId: phase.id }, finalGroupsResponseSchema);
+    for (const { id: groupId } of groups.phase.phaseGroups) {
       for (let page = 1, totalPages = 1; page <= totalPages; page++) {
         await sleep(REQUEST_GAP_MS);
         const { phaseGroup } = await request(
@@ -162,17 +163,20 @@ async function fetchFinals(token: string, phaseIds: string[], teams: Record<stri
           { groupId, page, perPage: FINAL_SETS_PER_PAGE },
           finalSetsResponseSchema,
         );
-        totalPages = phaseGroup.sets.pageInfo.totalPages;
-        for (const raw of phaseGroup.sets.nodes) {
-          const mapped = mapFinalSet(raw, groupId);
-          if (!mapped) continue;
-          finals.push(mapped.set);
-          for (const entrant of mapped.entrants) teams[entrant.id] ??= teamFromEntrant(entrant);
+        totalPages = phaseGroup.sets?.totalPages ?? 1;
+        for (const raw of phaseGroup.sets?.nodes ?? []) {
+          const mapped = mapFinalSet(raw, groupId, phase);
+          if (!mapped) {
+            skipped++;
+            continue;
+          }
+          sets.push(mapped.set);
+          for (const entrant of mapped.entrants) teams[entrant.id] = teamFromEntrant(entrant);
         }
       }
     }
   }
-  return finals.sort((a, b) => a.round - b.round || compareIdentifiers(a.identifier, b.identifier));
+  return { sets: sets.sort(compareSets), teams, skipped };
 }
 
 export async function fetchTournament(target: StartggTarget): Promise<FetchResult> {
@@ -180,14 +184,14 @@ export async function fetchTournament(target: StartggTarget): Promise<FetchResul
   const { tournament } = await request(token, EVENT_QUERY, { slug: target.tournamentSlug }, eventResponseSchema);
   if (!tournament) throw new Error(`大会 ${target.tournamentSlug} が見つかりません`);
   const event = selectEvent(tournament.events, target.eventSlug);
-  const phase = [...event.phases]
-    .sort((a, b) => a.phaseOrder - b.phaseOrder)
-    .find((p) => p.bracketType === 'ROUND_ROBIN');
+  const phases = [...event.phases].sort((a, b) => a.phaseOrder - b.phaseOrder);
+  const phase = phases.find((p) => p.bracketType === 'ROUND_ROBIN');
   if (!phase) throw new Error('総当たりのフェーズが見つかりません');
 
   const teams: Record<string, Team> = {};
   const blocks: Block[] = [];
-  let fallbackBlocks = 0;
+  const emptyBlocks: string[] = [];
+  let seededBlocks = 0;
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
     if (page > 1) await sleep(REQUEST_GAP_MS);
     const { phase: data } = await request(
@@ -196,18 +200,25 @@ export async function fetchTournament(target: StartggTarget): Promise<FetchResul
       { phaseId: phase.id, page, perPage: GROUPS_PER_PAGE },
       groupsResponseSchema,
     );
-    totalPages = data.phaseGroups.pageInfo.totalPages;
+    totalPages = data.phaseGroups.totalPages;
     for (const group of data.phaseGroups.nodes) {
       const mapped = mapGroup(group);
       blocks.push(mapped.block);
       for (const team of mapped.teams) teams[team.id] = team;
-      if (!mapped.cardsFromSets) fallbackBlocks++;
+      if (mapped.cardSource === 'seeds') seededBlocks++;
+      if (mapped.cardSource === 'none') emptyBlocks.push(mapped.block.name);
     }
   }
-  const finalPhaseIds = event.phases
+
+  const finalsPhases = phases
     .filter((p) => p.bracketType === 'SINGLE_ELIMINATION')
-    .sort((a, b) => a.phaseOrder - b.phaseOrder)
-    .map((p) => p.id);
-  const finals = await fetchFinals(token, finalPhaseIds, teams);
-  return { tournament: { teams, blocks, fetchedAt: Date.now() }, finals, fallbackBlocks };
+    .map(({ id, name, phaseOrder }) => ({ id, name, order: phaseOrder }));
+  const finals = await fetchFinals(token, finalsPhases).then(
+    ({ sets, teams: finalists, skipped }): FinalsResult => {
+      for (const team of Object.values(finalists)) teams[team.id] ??= team;
+      return { ok: true, sets, skipped };
+    },
+    (error: unknown): FinalsResult => ({ ok: false, error: messageOf(error), cause: error }),
+  );
+  return { tournament: { teams, blocks, fetchedAt: Date.now() }, finals, seededBlocks, emptyBlocks };
 }

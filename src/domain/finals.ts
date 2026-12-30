@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { FinalSet, FinalsOverrides } from '../schemas';
+import type { FinalSet, FinalsOverrides, FinalsPhase, Tournament } from '../schemas';
+import { rawEntrantSchema, type RawEntrant } from './startggResponse';
 
 export const FINALS_PREFIX = 'finals:';
 
@@ -13,24 +14,18 @@ export const rawFinalSetSchema = z.object({
     .array(
       z.object({
         slotIndex: z.number().int().nullable(),
-        entrant: z
-          .object({
-            id: z.coerce.string(),
-            name: z.string(),
-            participants: z.array(z.object({ gamerTag: z.string().nullable() })).nullable(),
-          })
-          .nullable(),
+        entrant: rawEntrantSchema.nullable(),
       }),
     )
     .nullable(),
 });
 
 export type RawFinalSet = z.infer<typeof rawFinalSetSchema>;
-export type RawEntrant = NonNullable<NonNullable<RawFinalSet['slots']>[number]['entrant']>;
 
 export type FinalsGroup = {
   id: string;
   name: string;
+  phase: FinalsPhase;
   round: number;
   wave: number | null;
   sets: FinalSet[];
@@ -46,7 +41,15 @@ export function compareIdentifiers(a: string, b: string): number {
   return a.length - b.length || a.localeCompare(b);
 }
 
-export function mapFinalSet(raw: RawFinalSet, groupId: string): { set: FinalSet; entrants: RawEntrant[] } | null {
+export function compareSets(a: FinalSet, b: FinalSet): number {
+  return a.phase.order - b.phase.order || a.round - b.round || compareIdentifiers(a.identifier, b.identifier);
+}
+
+export function mapFinalSet(
+  raw: RawFinalSet,
+  groupId: string,
+  phase: FinalsPhase,
+): { set: FinalSet; entrants: RawEntrant[] } | null {
   if (!raw.identifier || raw.round === null || raw.round < 1) return null;
   const slots = [...(raw.slots ?? [])].sort((a, b) => (a.slotIndex ?? 0) - (b.slotIndex ?? 0));
   const entrants = slots.map((slot) => slot.entrant).filter((entrant): entrant is RawEntrant => entrant !== null);
@@ -54,6 +57,7 @@ export function mapFinalSet(raw: RawFinalSet, groupId: string): { set: FinalSet;
   return {
     set: {
       key: `${FINALS_PREFIX}${groupId}:${raw.identifier}`,
+      phase,
       identifier: raw.identifier,
       round: raw.round,
       roundText: raw.fullRoundText ?? `Round ${raw.round}`,
@@ -66,19 +70,23 @@ export function mapFinalSet(raw: RawFinalSet, groupId: string): { set: FinalSet;
   };
 }
 
-const ROUND_NAMES: Record<string, string> = {
-  'Quarter-Final': '準々決勝',
-  'Semi-Final': '準決勝',
-  Final: '決勝',
-  'Grand Final': '決勝',
-};
+const ROUND_NAMES: [RegExp, string][] = [
+  [/^Quarter-Final$/, '準々決勝'],
+  [/^Semi-Final$/, '準決勝'],
+  [/^(Grand )?Final$/, '決勝'],
+  [/^.*\b(3rd|third) place\b.*$/i, '3位決定戦'],
+  [/^Round (\d+)$/, '$1回戦'],
+];
 
-export function roundName(set: Pick<FinalSet, 'round' | 'roundText'>): string {
-  return ROUND_NAMES[set.roundText] ?? `${set.round}回戦`;
+const FINALS_LABEL = '決勝トーナメント';
+
+export function roundName({ roundText }: Pick<FinalSet, 'roundText'>): string {
+  const known = ROUND_NAMES.find(([pattern]) => pattern.test(roundText));
+  return known ? roundText.replace(...known) : roundText;
 }
 
-export function finalsLabel(set: Pick<FinalSet, 'round' | 'roundText'>): string {
-  return `決勝トーナメント ${roundName(set)}`;
+export function finalsLabel(set: Pick<FinalSet, 'roundText'>): string {
+  return `${FINALS_LABEL} ${roundName(set)}`;
 }
 
 export function isFinalsKey(cardKey: string | null | undefined): boolean {
@@ -87,16 +95,19 @@ export function isFinalsKey(cardKey: string | null | undefined): boolean {
 
 export function finalsGroups(sets: FinalSet[]): FinalsGroup[] {
   const groups = new Map<string, FinalsGroup>();
-  const ordered = [...sets].sort((a, b) => a.round - b.round || compareIdentifiers(a.identifier, b.identifier));
-  for (const set of ordered) {
+  const severalPhases = new Set(sets.map((set) => set.phase.id)).size > 1;
+  for (const set of [...sets].sort(compareSets)) {
     if (set.station === null) continue;
-    const id = `r${set.round}w${set.wave ?? 0}`;
-    const name = finalsLabel(set) + (set.wave ? ` WAVE ${set.wave}` : '');
-    const group = groups.get(id) ?? { id, name, round: set.round, wave: set.wave, sets: [] };
+    const { phase, round, wave } = set;
+    const id = `${phase.id}:r${round}w${wave ?? 0}`;
+    const name = `${severalPhases ? phase.name : FINALS_LABEL} ${roundName(set)}${wave ? ` WAVE ${wave}` : ''}`;
+    const group = groups.get(id) ?? { id, name, phase, round, wave, sets: [] };
     group.sets.push(set);
     groups.set(id, group);
   }
-  return [...groups.values()].sort((a, b) => a.round - b.round || (a.wave ?? 0) - (b.wave ?? 0));
+  return [...groups.values()].sort(
+    (a, b) => a.phase.order - b.phase.order || a.round - b.round || (a.wave ?? 0) - (b.wave ?? 0),
+  );
 }
 
 export function setsAtStation(group: FinalsGroup, station: number): FinalSet[] {
@@ -105,10 +116,8 @@ export function setsAtStation(group: FinalsGroup, station: number): FinalSet[] {
 
 export const SLOTS_PER_STATION = 2;
 
-export function roundSets(sets: FinalSet[], round: number): FinalSet[] {
-  return sets
-    .filter((set) => set.round === round)
-    .sort((a, b) => compareIdentifiers(a.identifier, b.identifier));
+export function roundSets(sets: FinalSet[], group: Pick<FinalsGroup, 'phase' | 'round'>): FinalSet[] {
+  return sets.filter((set) => set.phase.id === group.phase.id && set.round === group.round).sort(compareSets);
 }
 
 export function effectiveSets(
@@ -119,7 +128,7 @@ export function effectiveSets(
 ): FinalSet[] {
   const keys = overrides[group.id]?.[String(station)];
   if (!keys) return setsAtStation(group, station);
-  const candidates = roundSets(allSets, group.round);
+  const candidates = roundSets(allSets, group);
   return keys
     .map((key) => candidates.find((set) => set.key === key))
     .filter((set): set is FinalSet => set !== undefined);
@@ -156,10 +165,23 @@ export function isReady(set: FinalSet): set is FinalSet & { teamIds: [string, st
 }
 
 export function roundExtras(sets: FinalSet[], group: FinalsGroup, stations: number[]) {
-  const sameRound = sets.filter((set) => set.round === group.round);
+  const sameRound = roundSets(sets, group);
   return {
     onStream: sameRound.filter((set) => set.station === null && set.onStream),
     unassigned: sameRound.filter((set) => set.station === null && !set.onStream),
     notStreamed: group.sets.filter((set) => set.station !== null && !stations.includes(set.station)),
   };
+}
+
+export function carryOverFinals(
+  previous: { tournament: Tournament; sets: FinalSet[] },
+  next: Tournament,
+): { tournament: Tournament; sets: FinalSet[] } {
+  const blockIds = new Set(previous.tournament.blocks.map((block) => block.id));
+  if (!next.blocks.some((block) => blockIds.has(block.id))) return { tournament: next, sets: [] };
+  const teams = { ...next.teams };
+  for (const teamId of previous.sets.flatMap((set) => set.teamIds)) {
+    if (teamId !== null && previous.tournament.teams[teamId]) teams[teamId] ??= previous.tournament.teams[teamId];
+  }
+  return { tournament: { ...next, teams }, sets: previous.sets };
 }

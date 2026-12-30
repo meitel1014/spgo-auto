@@ -11,7 +11,8 @@ import { loadSheetTeams } from './sheets';
 import type { StationStore } from './stations';
 
 export type TeamService = {
-  withSheet(tournament: Tournament): Promise<Tournament>;
+  reloadSheet(): Promise<void>;
+  withNames(tournament: Tournament): Tournament;
 };
 
 export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
@@ -141,9 +142,7 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
   });
 
   return {
-    async withSheet(base) {
-      await reload().catch(() => undefined);
-      return apply(base);
-    },
+    reloadSheet: () => reload().catch(() => undefined),
+    withNames: apply,
   };
 }

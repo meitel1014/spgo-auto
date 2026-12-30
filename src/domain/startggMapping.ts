@@ -1,52 +1,36 @@
 import { z } from 'zod';
 import type { Block, Card, Team } from '../schemas';
+import { compareIdentifiers } from './finals';
 import { buildRoundRobinCards, cardKey } from './roundRobin';
+import { nodeList, rawEntrantSchema, teamFromEntrant } from './startggResponse';
 
 export const rawGroupSchema = z.object({
   id: z.coerce.string(),
   displayIdentifier: z.string(),
   wave: z.object({ identifier: z.string().nullable() }).nullable(),
-  seeds: z.object({
-    nodes: z.array(
-      z.object({
-        groupSeedNum: z.number().int().nullable(),
-        entrant: z
-          .object({
-            id: z.coerce.string(),
-            name: z.string(),
-            participants: z.array(z.object({ gamerTag: z.string().nullable() })).nullable(),
-          })
-          .nullable(),
-      }),
-    ),
-  }),
-  sets: z
-    .object({
-      nodes: z.array(
-        z.object({
-          identifier: z.string().nullable(),
-          round: z.number().int().nullable(),
-          slots: z
-            .array(
-              z.object({
-                slotIndex: z.number().int().nullable(),
-                seed: z.object({ groupSeedNum: z.number().int().nullable() }).nullable(),
-              }),
-            )
-            .nullable(),
-        }),
-      ),
-    })
-    .nullable(),
+  seeds: nodeList(z.object({ groupSeedNum: z.number().int().nullable(), entrant: rawEntrantSchema.nullable() })),
+  sets: nodeList(
+    z.object({
+      identifier: z.string().nullable(),
+      round: z.number().int().nullable(),
+      slots: z
+        .array(
+          z.object({
+            slotIndex: z.number().int().nullable(),
+            seed: z.object({ groupSeedNum: z.number().int().nullable() }).nullable(),
+          }),
+        )
+        .nullable(),
+    }),
+  ),
 });
 
 export type RawGroup = z.infer<typeof rawGroupSchema>;
 
-const EXPECTED_SETS: Record<number, number> = { 3: 3, 4: 6 };
-
 function cardsFromSets(group: RawGroup, teamIdsBySeed: string[]): Card[] | null {
-  const sets = group.sets?.nodes ?? [];
-  if (sets.length !== EXPECTED_SETS[teamIdsBySeed.length]) return null;
+  const { sets } = group;
+  const teamCount = teamIdsBySeed.length;
+  if (sets.length !== (teamCount * (teamCount - 1)) / 2) return null;
   const cards: Card[] = [];
   for (const set of sets) {
     const slots = [...(set.slots ?? [])].sort((a, b) => (a.slotIndex ?? 0) - (b.slotIndex ?? 0));
@@ -63,7 +47,7 @@ function cardsFromSets(group: RawGroup, teamIdsBySeed: string[]): Card[] | null 
     });
   }
   if (new Set(cards.map((card) => card.identifier)).size !== cards.length) return null;
-  cards.sort((a, b) => a.round - b.round || a.identifier.localeCompare(b.identifier));
+  cards.sort((a, b) => a.round - b.round || compareIdentifiers(a.identifier, b.identifier));
   const streamedRounds = new Set<number>();
   for (const card of cards) {
     if (!streamedRounds.has(card.round)) {
@@ -74,32 +58,18 @@ function cardsFromSets(group: RawGroup, teamIdsBySeed: string[]): Card[] | null 
   return cards;
 }
 
-export function mapGroup(group: RawGroup): { block: Block; teams: Team[]; cardsFromSets: boolean } {
-  const seeded = group.seeds.nodes
-    .filter((seed) => seed.entrant !== null && seed.groupSeedNum !== null)
-    .sort((a, b) => a.groupSeedNum! - b.groupSeedNum!);
-  const teams: Team[] = seeded.map((seed) => {
-    const players = (seed.entrant!.participants ?? []).map((p) => p.gamerTag ?? '');
-    return {
-      id: seed.entrant!.id,
-      name: seed.entrant!.name,
-      players,
-      startggName: seed.entrant!.name,
-      startggPlayers: players,
-      match: 'none',
-    };
-  });
+export type CardSource = 'sets' | 'seeds' | 'none';
+
+export function mapGroup(group: RawGroup): { block: Block; teams: Team[]; cardSource: CardSource } {
+  const teams = [...group.seeds]
+    .sort((a, b) => (a.groupSeedNum ?? 0) - (b.groupSeedNum ?? 0))
+    .flatMap(({ groupSeedNum, entrant }) => (groupSeedNum === null || entrant === null ? [] : [teamFromEntrant(entrant)]));
   const teamIds = teams.map((team) => team.id);
   const fromSets = cardsFromSets(group, teamIds);
+  const cards = fromSets ?? buildRoundRobinCards(group.id, teamIds);
   return {
-    block: {
-      id: group.id,
-      name: group.displayIdentifier,
-      wave: group.wave?.identifier ?? null,
-      teamIds,
-      cards: fromSets ?? buildRoundRobinCards(group.id, teamIds),
-    },
+    block: { id: group.id, name: group.displayIdentifier, wave: group.wave?.identifier ?? null, teamIds, cards },
     teams,
-    cardsFromSets: fromSets !== null,
+    cardSource: cards.length === 0 ? 'none' : fromSets ? 'sets' : 'seeds',
   };
 }

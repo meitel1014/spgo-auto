@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
+export const finalsPhaseSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  order: z.number(),
+});
+
 export const finalSetSchema = z.object({
   key: z.string(),
+  phase: finalsPhaseSchema,
   identifier: z.string(),
   round: z.number().int(),
   roundText: z.string(),
@@ -18,5 +25,6 @@ export const finalsSchema = z
   })
   .default({ sets: [], fetchedAt: null });
 
+export type FinalsPhase = z.infer<typeof finalsPhaseSchema>;
 export type FinalSet = z.infer<typeof finalSetSchema>;
 export type Finals = z.infer<typeof finalsSchema>;

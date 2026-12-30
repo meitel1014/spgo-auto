@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinLatest } from './latest';
+import { createTurns, joinLatest } from './latest';
 
 function controlled() {
   const calls: { finish: (value: string) => void; fail: (error: Error) => void }[] = [];
@@ -10,6 +10,31 @@ function controlled() {
   });
   return { calls, saved, run };
 }
+
+describe('createTurns', () => {
+  it('始めた順に終われば、どちらの結果も使う', () => {
+    const begin = createTurns();
+    const first = begin();
+    const second = begin();
+    expect(first()).toBe(true);
+    expect(second()).toBe(true);
+  });
+
+  it('あとから始めた処理の結果を使ったあとは、先に始めた処理の結果を使わない', () => {
+    const begin = createTurns();
+    const first = begin();
+    const second = begin();
+    expect(second()).toBe(true);
+    expect(first()).toBe(false);
+  });
+
+  it('あとから始めた処理が失敗しても、先に始めた処理の結果は使える', () => {
+    const begin = createTurns();
+    const first = begin();
+    begin();
+    expect(first()).toBe(true);
+  });
+});
 
 describe('joinLatest', () => {
   it('先に始めた処理が後から終わっても、新しい処理の結果を上書きしない', async () => {

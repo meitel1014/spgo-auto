@@ -1,4 +1,5 @@
 import {
+  carryOverFinals,
   effectiveSets,
   finalsGroups,
   isReady,
@@ -10,6 +11,8 @@ import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
 import { buildDefaultWaves, clearChangedReflections, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
 import type { Tournament, WavePlan } from '../schemas';
+import { detailOf, messageOf } from './errors';
+import { createTurns } from './latest';
 import type { NodeCG } from './nodecg';
 import { fetchTournament } from './startgg';
 import type { StationStore } from './stations';
@@ -42,32 +45,48 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   };
   syncPlan(false);
 
+  const beginFetch = createTurns();
+  const currentUrl = () => settings.value?.startggUrl.trim() ?? '';
+
   nodecg.listenFor('fetchTournament', (_data, ack) => {
-    const succeed = (blocks: number, teams: number, fallbackBlocks: number, finalSets: number) => {
-      if (ack && !ack.handled) ack(null, { blocks, teams, fallbackBlocks, finalSets });
-    };
     const fail = (error: string) => {
       if (ack && !ack.handled) ack(error);
     };
-    const url = settings.value?.startggUrl.trim() ?? '';
+    const url = currentUrl();
     if (!url) {
       fail('「設定」で start.gg の URL を指定してください');
       return;
     }
+    const adopt = beginFetch();
     Promise.resolve()
       .then(() => fetchTournament(parseStartggUrl(url)))
-      .then(async ({ tournament: raw, finals: finalSets, fallbackBlocks }) => {
-        const fetched = await teams.withSheet(raw);
+      .then(async ({ tournament: raw, finals: result, seededBlocks, emptyBlocks }) => {
+        await teams.reloadSheet();
+        if (currentUrl() !== url) throw new Error('取得の途中で start.gg の URL が変わったので、この取得の結果は使いませんでした');
+        if (!adopt()) throw new Error('あとから始まった取得の結果を反映済みなので、この取得の結果は使いませんでした');
+        const previous = { tournament: currentTournament(), sets: snapshot(finals.value?.sets ?? []) };
+        const next = result.ok ? { tournament: raw, sets: result.sets } : carryOverFinals(previous, raw);
+        const fetched = teams.withNames(next.tournament);
         tournament.value = fetched;
-        finals.value = { sets: finalSets, fetchedAt: Date.now() };
+        finals.value = { sets: snapshot(next.sets), fetchedAt: result.ok ? Date.now() : (finals.value?.fetchedAt ?? null) };
         syncPlan(false);
         log.info(`start.gg から ${fetched.blocks.length} ブロックを取得`);
-        succeed(fetched.blocks.length, Object.keys(fetched.teams).length, fallbackBlocks, finalSets.length);
+        if (!result.ok) log.error(`決勝トーナメントの取得に失敗: ${detailOf(result.cause)}`);
+        if (ack && !ack.handled) {
+          ack(null, {
+            blocks: fetched.blocks.length,
+            teams: Object.keys(fetched.teams).length,
+            seededBlocks,
+            emptyBlocks,
+            finalSets: next.sets.length,
+            skippedFinals: result.ok ? result.skipped : 0,
+            finalsError: result.ok ? null : result.error,
+          });
+        }
       })
       .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        log.error(`start.gg の取得に失敗: ${message}`);
-        fail(message);
+        log.error(`start.gg の取得に失敗: ${detailOf(error)}`);
+        fail(messageOf(error));
       });
   });
 
@@ -131,7 +150,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           finalsOverrides.value = resetFinalsGroup(overrides, group.id);
           break;
         }
-        const known = command.setKey === null || roundSets(allSets, group.round).some((set) => set.key === command.setKey);
+        const known = command.setKey === null || roundSets(allSets, group).some((set) => set.key === command.setKey);
         if (!stations.includes(command.station) || !known) {
           fail('Station か試合が見つかりません');
           return;
