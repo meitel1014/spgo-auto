@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildCollection, dashboardUrl, parseCollection } from './lib/obs-collection.mjs';
+import { buildCollection, dashboardUrl, FLAG_FILES, parseCollection } from './lib/obs-collection.mjs';
 import { parseStations, streamStations } from './lib/stations.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -56,6 +56,10 @@ const tokens = JSON.parse(fs.readFileSync(values.tokens, 'utf-8'));
 const stations = values.stations ? parseStations(values.stations) : streamStations(streamStationCountFromConfig());
 const assetsDir = values.assets.replace(/[\\/]+$/, '').replaceAll('\\', '/');
 const flagDir = path.join(root, 'obs/assets');
+const missingFlags = FLAG_FILES.filter((name) => !fs.existsSync(path.join(flagDir, name)));
+if (missingFlags.length > 0) {
+  fail(`旗の参照画像がありません(${missingFlags.join('、')})。リポジトリには含めていないので、obs/assets/ に置いてください`);
+}
 const bundled = new Set(fs.readdirSync(flagDir));
 
 let summary = null;

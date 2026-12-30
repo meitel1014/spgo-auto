@@ -42,6 +42,7 @@ db
 /db.disk
 /data/*-tokens.json
 /.yomiyasu
+/obs/assets
 /obs/out
 /spgoauto2.json
 /いかてらす.json

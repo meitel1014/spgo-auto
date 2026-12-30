@@ -10,6 +10,8 @@ const FLAGS = {
   bravo: { name: 'ブラボー勝利を送信', file: 'blue_flag_1.png', result: 'bravo_win', area: [1146, 474, 234, 204] },
 };
 
+export const FLAG_FILES = Object.values(FLAGS).map((flag) => flag.file);
+
 const number = (value) => ({ value, type: 0 });
 const duration = (seconds) => ({ value: number(seconds), unit: 0, version: 1 });
 const segment = () => ({
