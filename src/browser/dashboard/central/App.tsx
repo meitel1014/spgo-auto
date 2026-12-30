@@ -49,7 +49,7 @@ function WaveSection(props: {
 
   const start = () => {
     const busy = stationNumbers.filter((n) => isInProgress(stations[String(n)], winTarget));
-    const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${waveName(wave)} を開始すると、すべての Station が割り当てたブロックの最初のカードに切り替わります。開始しますか?`;
+    const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${waveName(wave)} を開始すると、すべての Station が割り当てたブロックに切り替わり、決着していない最初のカードから始まります。開始しますか?`;
     if (busy.length > 0 && !window.confirm(warning)) return;
     const name = waveName(wave);
     void nodecg

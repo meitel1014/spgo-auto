@@ -6,10 +6,14 @@ import {
   applyDetection,
   assignBlock,
   assignCards,
+  clearBlock,
+  describeStart,
   emptyStation,
   reevaluate,
   resetScores,
   tick,
+  undecidedAhead,
+  winsInOrder,
   type CommandContext,
 } from './stationState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
@@ -64,6 +68,78 @@ describe('ブロックの割り当て', () => {
   });
 });
 
+describe('割り当て直したときの続きから', () => {
+  const winTwice = (station: StationState) => run(run(station, alphaWin), alphaWin);
+  const next: StationCommand = { type: 'step', direction: 'next' };
+  const restart = (station: StationState) => assignBlock(station, block, makeSettings());
+  const autoAdvance = (station: StationState) => tick(station, context({ now: station.advanceAt! }))!;
+
+  it('決着したカードを飛ばし、途中のカードから元の勝利数で再開する', () => {
+    const station = restart(run(run(winTwice(assigned()), next), bravoWin));
+    expect(station).toMatchObject({ current: 'b:C', cursor: 1, advanceAt: null });
+    expect(score(station)).toEqual([0, 1]);
+  });
+
+  it('「次の試合へ」で飛ばしたカードは決着していないので、そこに戻る', () => {
+    expect(restart(run(assigned(), next)).current).toBe('b:E');
+  });
+
+  it('すべて決着していれば空表示にし、「前の試合へ」で最後のカードに戻れる', () => {
+    let station = assigned();
+    for (let i = 0; i < 3; i++) station = run(winTwice(station), next);
+    station = restart(station);
+    expect(station.current).toBeNull();
+    expect(run(station, { type: 'step', direction: 'prev' }).current).toBe('b:A');
+  });
+
+  it('飛ばしたカードに戻ったあとの自動進行は、決着済みのカードを飛ばして続きに進む', () => {
+    let station = restart(winTwice(run(assigned(), next)));
+    expect(station.current).toBe('b:E');
+    station = autoAdvance(winTwice(station));
+    expect(station.current).toBe('b:A');
+    expect(applyDetection(station, 'alpha', context()).accepted).toBe(true);
+  });
+
+  it('残りの試合に、後ろにある決着済みのカードを数えない', () => {
+    expect(undecidedAhead(restart(winTwice(run(assigned(), next))), 2)).toBe(1);
+  });
+
+  it('手で押す「次の試合へ」では、決着済みのカードも見返せる', () => {
+    expect(run(restart(winTwice(run(assigned(), next))), next).current).toBe('b:C');
+  });
+
+  it('後ろに決着済みのカードしかなければ、自動進行で空表示にする', () => {
+    const late = { key: 'finals:g:Q', teamIds: ['b-3', 'b-4'] as [string, string] };
+    const early = { key: 'finals:g:A', teamIds: ['b-1', 'b-2'] as [string, string] };
+    const played = winTwice(assignCards(emptyStation(), [late], makeSettings()));
+    const station = winTwice(assignCards(played, [early, late], makeSettings()));
+    expect(autoAdvance(station)).toMatchObject({ current: null, cursor: 2 });
+  });
+
+  it('続きから何が始まるかを、履歴に出す言葉で表す', () => {
+    const resumed = restart(winTwice(assigned()));
+    expect([describeStart(resumed, tournament), undecidedAhead(resumed, 2)]).toEqual([
+      'チームb-1 対 チームb-3',
+      1,
+    ]);
+    let done = assigned();
+    for (let i = 0; i < 3; i++) done = run(winTwice(done), next);
+    expect([describeStart(restart(done), tournament), undecidedAhead(restart(done), 2)]).toEqual(['すべて決着済み', 0]);
+    expect(describeStart(clearBlock(done), tournament)).toBe('カードなし');
+    const selected = applyCommand(done, { type: 'selectBlock', blockId: 'b' }, context());
+    expect(selected).toMatchObject({ ok: true, message: `ブロック ${block.name} に切り替え(すべて決着済み)` });
+  });
+
+  it('決着したかどうかは、いまの先取数で決める', () => {
+    const station = assignBlock(winTwice(assigned()), block, makeSettings({ bestOf: 5 }));
+    expect(station.current).toBe('b:E');
+  });
+
+  it('勝利数をリセットしたあとは、1 枚目から始まる', () => {
+    expect(restart(resetScores(run(winTwice(assigned()), next))).current).toBe('b:E');
+  });
+});
+
 describe('再取得でカードのチームが変わったとき', () => {
   const withTeams = (teamIds: [string, string]) => ({
     ...block,
@@ -84,7 +160,19 @@ describe('再取得でカードのチームが変わったとき', () => {
     expect(score(station)).toEqual([0, 0]);
   });
 
-  it('枠の上下が入れ替わっただけなら、表示とスコアを残す', () => {
+  it('枠の上下が入れ替わり、まだ 0-0 なら、新しい上の枠をアルファにする', () => {
+    const swappedByHand = run(assigned(), { type: 'swap' });
+    for (const before of [assigned(), swappedByHand]) {
+      expect(names(assignBlock(before, withTeams(['b-2', 'b-1']), makeSettings()))).toEqual(['b-2', 'b-1']);
+    }
+  });
+
+  it('枠が変わっていなければ、0-0 のカードの手動の入れ替えを残す', () => {
+    const station = assignBlock(run(assigned(), { type: 'swap' }), block, makeSettings());
+    expect(names(station)).toEqual(['b-2', 'b-1']);
+  });
+
+  it('枠の上下が入れ替わっても、勝利数の付いたカードは表示とスコアを残す', () => {
     const station = assignBlock(run(assigned(), alphaWin), withTeams(['b-2', 'b-1']), makeSettings());
     expect(names(station)).toEqual(['b-1', 'b-2']);
     expect(score(station)).toEqual([1, 0]);
@@ -97,8 +185,8 @@ describe('勝利数の増減', () => {
     expect(station.advanceAt).toBeNull();
     station = run(station, alphaWin);
     expect(station.advanceAt).toBe(1_000_000 + 60_000);
-    expect(tick(station, 1_000_000 + 59_999)).toBeNull();
-    const advanced = tick(station, 1_000_000 + 60_000)!;
+    expect(tick(station, context({ now: 1_000_000 + 59_999 }))).toBeNull();
+    const advanced = tick(station, context({ now: 1_000_000 + 60_000 }))!;
     expect(advanced.current).toBe('b:C');
     expect(advanced.advanceAt).toBeNull();
   });
@@ -132,7 +220,7 @@ describe('勝利数の増減', () => {
 describe('前の試合へ・次の試合へ', () => {
   it('誤って進んだあとに戻ると、元のスコアが復元される', () => {
     let station = run(run(assigned(), alphaWin), alphaWin);
-    station = tick(station, 2_000_000)!;
+    station = tick(station, context({ now: 2_000_000 }))!;
     expect(score(station)).toEqual([0, 0]);
     station = run(station, { type: 'step', direction: 'prev' });
     expect(station.current).toBe('b:E');
@@ -194,6 +282,37 @@ describe('カードの変更', () => {
     expect(resolveStationView(station, tournament, 2)?.blockName).toBeNull();
   });
 
+  it('自由に選び直した同じ組は、前に入れ替えていても選んだ順に並べ、勝利数はチームに付けたまま残す', () => {
+    const select: StationCommand = { type: 'selectCustom', teamIds: ['b-4', 'x-1'] };
+    let station = run(run(run(assigned(), select), { type: 'swap' }), alphaWin);
+    expect(names(station)).toEqual(['x-1', 'b-4']);
+    station = run(run(station, { type: 'selectCard', cardKey: 'b:E' }), select);
+    expect(names(station)).toEqual(['b-4', 'x-1']);
+    expect(score(station)).toEqual([0, 1]);
+  });
+
+  it('表示中のカードを選び直しても、決着後の自動進行を取り消さない', () => {
+    const custom: StationCommand = { type: 'selectCustom', teamIds: ['b-4', 'x-1'] };
+    const finals = assignCards(emptyStation(), [{ key: 'finals:g:A', teamIds: ['b-1', 'b-2'] }], makeSettings());
+    for (const [station, again] of [
+      [assigned(), { type: 'selectCard', cardKey: 'b:E' }],
+      [finals, { type: 'selectCard', cardKey: 'finals:g:A' }],
+      [run(assigned(), custom), custom],
+    ] as [StationState, StationCommand][]) {
+      const decided = run(run(station, alphaWin), alphaWin);
+      expect(decided.advanceAt).not.toBeNull();
+      expect(run(decided, again)).toBe(decided);
+    }
+  });
+
+  it('表示中のカードでも、チームが変わっていれば選び直すと新しい組になる', () => {
+    const cards = block.cards.map((card) => (card.key === 'b:E' ? { ...card, teamIds: ['b-1', 'b-3'] as [string, string] } : card));
+    const ctx = context({ tournament: makeTournament([{ ...block, cards }, other]) });
+    const station = run(run(run(assigned(), alphaWin), alphaWin), { type: 'selectCard', cardKey: 'b:E' }, ctx);
+    expect(names(station)).toEqual(['b-1', 'b-3']);
+    expect(station.advanceAt).toBeNull();
+  });
+
   it('同じチーム同士や存在しないチームは選べない', () => {
     expect(applyCommand(assigned(), { type: 'selectCustom', teamIds: ['b-1', 'b-1'] }, context()).ok).toBe(false);
     expect(applyCommand(assigned(), { type: 'selectCustom', teamIds: ['b-1', 'nobody'] }, context()).ok).toBe(false);
@@ -253,7 +372,7 @@ describe('勝敗の検出', () => {
 
   it('次のカードへ進んだ直後に届いた再検出は、無視秒数で防ぐ', () => {
     let station = detect(detect(assigned(), 'alpha', 0), 'alpha', 130);
-    station = tick(station, 1_000_000 + 190_000)!;
+    station = tick(station, context({ now: 1_000_000 + 190_000 }))!;
     expect(station.current).toBe('b:C');
     expect(applyDetection(station, 'alpha', at(195))).toMatchObject({ accepted: false, reason: 'cooldown' });
     expect(score(station)).toEqual([0, 0]);
@@ -287,27 +406,47 @@ describe('先取数の変更', () => {
   });
 });
 
+describe('winsInOrder', () => {
+  const played = run(assigned(), alphaWin).cards['b:E'];
+
+  it('記録と同じ 2 チームなら、渡した順に勝利数を並べる', () => {
+    expect(winsInOrder(played, ['b-1', 'b-2'])).toEqual([1, 0]);
+    expect(winsInOrder(played, ['b-2', 'b-1'])).toEqual([0, 1]);
+  });
+
+  it('記録がないか、違う組の記録なら 0-0 にする', () => {
+    expect(winsInOrder(undefined, ['b-1', 'b-2'])).toEqual([0, 0]);
+    expect(winsInOrder(played, ['b-1', 'b-4'])).toEqual([0, 0]);
+  });
+});
+
 describe('決勝トーナメントのカードの割り当て', () => {
   const first = { key: 'finals:g:A', teamIds: ['b-1', 'b-2'] as [string, string] };
   const second = { key: 'finals:g:Q', teamIds: ['b-3', 'b-4'] as [string, string] };
 
   it('ブロックなしで、渡した順にカードを並べて 1 枚目を表示する', () => {
-    const station = assignCards(assigned(), [first, second]);
+    const station = assignCards(assigned(), [first, second], makeSettings());
     expect(station.blockId).toBeNull();
     expect(station.sequence).toEqual(['finals:g:A', 'finals:g:Q']);
     expect(names(station)).toEqual(['b-1', 'b-2']);
   });
 
+  it('開始し直すと、決着した試合を飛ばして続きから始め、あとから決まった試合にも進む', () => {
+    const decided = run(run(assignCards(emptyStation(), [first], makeSettings()), alphaWin), alphaWin);
+    expect(assignCards(decided, [first], makeSettings()).current).toBeNull();
+    expect(assignCards(decided, [first, second], makeSettings()).current).toBe('finals:g:Q');
+  });
+
   it('1 試合目が決着して保持時間が過ぎると、2 試合目に進む', () => {
-    let station = assignCards(emptyStation(), [first, second]);
+    let station = assignCards(emptyStation(), [first, second], makeSettings());
     station = run(run(station, alphaWin), alphaWin);
-    station = tick(station, station.advanceAt!)!;
+    station = tick(station, context({ now: station.advanceAt! }))!;
     expect(station.current).toBe('finals:g:Q');
     expect(names(station)).toEqual(['b-3', 'b-4']);
   });
 
   it('並んでいるカードを直接選べる', () => {
-    let station = assignCards(emptyStation(), [first, second]);
+    let station = assignCards(emptyStation(), [first, second], makeSettings());
     station = run(station, { type: 'selectCard', cardKey: 'finals:g:Q' });
     expect(names(station)).toEqual(['b-3', 'b-4']);
     station = run(station, { type: 'step', direction: 'prev' });
@@ -316,14 +455,14 @@ describe('決勝トーナメントのカードの割り当て', () => {
   });
 
   it('カードがなければ空表示にする', () => {
-    const station = assignCards(assigned(), []);
+    const station = assignCards(assigned(), [], makeSettings());
     expect(station.current).toBeNull();
     expect(station.sequence).toEqual([]);
   });
 
   it('勝者が入れ替わって対戦が変わったカードは、スコアを引き継がない', () => {
-    let station = run(assignCards(emptyStation(), [first]), alphaWin);
-    station = assignCards(station, [{ key: 'finals:g:A', teamIds: ['b-1', 'b-4'] }]);
+    let station = run(assignCards(emptyStation(), [first], makeSettings()), alphaWin);
+    station = assignCards(station, [{ key: 'finals:g:A', teamIds: ['b-1', 'b-4'] }], makeSettings());
     expect(score(station)).toEqual([0, 0]);
   });
 });
@@ -354,8 +493,8 @@ describe('勝利数のリセット', () => {
 
   it('決着後の自動進行を取り消す', () => {
     const before = played();
-    expect(tick(before, Infinity)).not.toBeNull();
-    expect(tick(resetScores(before), Infinity)).toBeNull();
+    expect(tick(before, context({ now: Infinity }))).not.toBeNull();
+    expect(tick(resetScores(before), context({ now: Infinity }))).toBeNull();
   });
 
   it('リセットの直後に届いた検出を、二重検出として無視しない', () => {

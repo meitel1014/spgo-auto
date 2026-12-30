@@ -6,7 +6,7 @@ import { stationParam } from '@/browser/utils/stationParam';
 import type { StationCommand, StationCommandMessage } from '@/domain/commands';
 import { finalsLabel } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
-import { winTargetOf } from '@/domain/stationState';
+import { shownState, winsInOrder, winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
 import type { Block, LogEntry, LogSource, StationState, Tournament } from '@/schemas';
@@ -39,7 +39,7 @@ function CardList(props: {
   return (
     <div className="card-list">
       {cards.map((card) => {
-        const wins = station.cards[card.key]?.wins ?? [0, 0];
+        const wins = winsInOrder(station.cards[card.key], card.teamIds);
         return (
           <button key={card.key} aria-current={station.current === card.key} onClick={() => onSelect(card.key)}>
             <span>
@@ -172,7 +172,7 @@ function StationPanel({ station, source }: { station: number; source: StationCom
     setEditing(null);
     setError('');
     nodecg
-      .sendMessage('stationCommand', { station, source, command })
+      .sendMessage('stationCommand', { station, source, command, seen: shownState(state) })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
 
@@ -180,7 +180,7 @@ function StationPanel({ station, source }: { station: number; source: StationCom
   const teams = Object.values(tournament.teams);
   const remaining = state.advanceAt ? Math.max(0, Math.ceil((state.advanceAt - now) / 1000)) : null;
   const canPrev = state.cursor > 0 || (state.sequence.length > 0 && state.current !== state.sequence[0]);
-  const canNext = state.cursor < state.sequence.length;
+  const canNext = state.current !== null || state.cursor < state.sequence.length;
 
   return (
     <>

@@ -15,6 +15,7 @@ export const stationCommandMessageSchema = z.object({
   station: z.number().int().min(1),
   source: z.enum(['station', 'dashboard']),
   command: stationCommandSchema,
+  seen: z.string(),
 });
 
 export type Side = z.infer<typeof sideSchema>;

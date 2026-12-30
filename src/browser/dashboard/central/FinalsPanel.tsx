@@ -53,7 +53,7 @@ export function FinalsPanel(props: {
 
   const start = () => {
     const busy = stationNumbers.filter((n) => isInProgress(stations[String(n)], winTarget));
-    const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${group.name} を開始すると、すべての Station がこのラウンドの試合に切り替わります。開始しますか?`;
+    const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${group.name} を開始すると、すべての Station がこのラウンドに切り替わり、決着していない最初の試合から始まります。開始しますか?`;
     if (busy.length > 0 && !window.confirm(warning)) return;
     setError('');
     setStarted('');

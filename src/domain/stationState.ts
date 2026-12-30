@@ -41,6 +41,17 @@ export function currentCard(station: StationState): CardState | null {
   return station.current ? (station.cards[station.current] ?? null) : null;
 }
 
+export function shownState(station: StationState): string {
+  const card = currentCard(station);
+  return JSON.stringify([station.cursor, station.current, card && [card.teamIds, card.swapped, card.wins]]);
+}
+
+const RELATIVE_COMMANDS: StationCommand['type'][] = ['adjustWin', 'swap', 'step'];
+
+export function isOutdated(station: StationState, command: StationCommand, seen: string): boolean {
+  return RELATIVE_COMMANDS.includes(command.type) && seen !== shownState(station);
+}
+
 function newCardState(teamIds: [string, string], blockId: string | null): CardState {
   return { teamIds, blockId, swapped: false, wins: [0, 0] };
 }
@@ -50,11 +61,41 @@ function hasSameTeams(card: CardState, teamIds: [string, string]): boolean {
 }
 
 function cardStateFor(existing: CardState | undefined, teamIds: [string, string], blockId: string | null): CardState {
-  return existing && hasSameTeams(existing, teamIds) ? existing : newCardState(teamIds, blockId);
+  if (!existing || !hasSameTeams(existing, teamIds)) return newCardState(teamIds, blockId);
+  const reordered = existing.teamIds[0] !== teamIds[0];
+  const played = existing.wins.some((wins) => wins > 0);
+  return reordered && !played ? newCardState(teamIds, blockId) : existing;
+}
+
+export function winsInOrder(card: CardState | undefined, teamIds: [string, string]): [number, number] {
+  if (!card || !hasSameTeams(card, teamIds)) return [0, 0];
+  return card.teamIds[0] === teamIds[0] ? card.wins : [card.wins[1], card.wins[0]];
 }
 
 function show(station: StationState, current: string | null, cursor: number): StationState {
   return { ...station, current, cursor, advanceAt: null };
+}
+
+function select(station: StationState, key: string, card: CardState, cursor: number): StationState {
+  const before = station.cards[key];
+  if (station.current === key && before === card) return station;
+  const next = { ...station, cards: { ...station.cards, [key]: card } };
+  return station.current === key && hasSameTeams(before, card.teamIds) ? next : show(next, key, cursor);
+}
+
+function isUndecidedAt(station: StationState, index: number, winTarget: number): boolean {
+  return !isDecided(station.cards[station.sequence[index]], winTarget);
+}
+
+function showUndecidedFrom(station: StationState, start: number, settings: Settings): StationState {
+  const { sequence } = station;
+  const index = sequence.findIndex((_, i) => i >= start && isUndecidedAt(station, i, winTargetOf(settings)));
+  const cursor = index < 0 ? sequence.length : index;
+  return show(station, sequence[cursor] ?? null, cursor);
+}
+
+export function undecidedAhead(station: StationState, winTarget: number): number {
+  return station.sequence.filter((_, i) => i > station.cursor && isUndecidedAt(station, i, winTarget)).length;
 }
 
 export function assignBlock(station: StationState, block: Block, settings: Settings): StationState {
@@ -63,19 +104,20 @@ export function assignBlock(station: StationState, block: Block, settings: Setti
     cards[card.key] = cardStateFor(cards[card.key], card.teamIds, block.id);
   }
   const sequence = buildSequence(block, settings.roundOrder);
-  return show({ ...station, blockId: block.id, sequence, cards }, sequence[0] ?? null, 0);
+  return showUndecidedFrom({ ...station, blockId: block.id, sequence, cards }, 0, settings);
 }
 
 export function assignCards(
   station: StationState,
   list: { key: string; teamIds: [string, string] }[],
+  settings: Settings,
 ): StationState {
   const cards = { ...station.cards };
   for (const card of list) {
     cards[card.key] = cardStateFor(cards[card.key], card.teamIds, null);
   }
   const sequence = list.map((card) => card.key);
-  return show({ ...station, blockId: null, sequence, cards }, sequence[0] ?? null, 0);
+  return showUndecidedFrom({ ...station, blockId: null, sequence, cards }, 0, settings);
 }
 
 export function clearBlock(station: StationState): StationState {
@@ -150,9 +192,9 @@ export function applyDetection(station: StationState, side: Side, ctx: CommandCo
   };
 }
 
-export function tick(station: StationState, now: number): StationState | null {
+export function tick(station: StationState, { now, settings }: Pick<CommandContext, 'now' | 'settings'>): StationState | null {
   if (station.advanceAt === null || now < station.advanceAt) return null;
-  return step(station, 'next');
+  return showUndecidedFrom(station, station.cursor + 1, settings);
 }
 
 function teamName(tournament: Tournament, teamId: string): string {
@@ -173,6 +215,11 @@ export function describeCard(station: StationState, tournament: Tournament): str
   return `${alpha} 対 ${bravo}`;
 }
 
+export function describeStart(station: StationState, tournament: Tournament): string {
+  const finished = station.current === null && station.sequence.length > 0;
+  return finished ? 'すべて決着済み' : describeCard(station, tournament);
+}
+
 export function applyCommand(station: StationState, command: StationCommand, ctx: CommandContext): CommandResult {
   const { tournament, settings } = ctx;
   switch (command.type) {
@@ -180,20 +227,15 @@ export function applyCommand(station: StationState, command: StationCommand, ctx
       const block = tournament.blocks.find((b) => b.id === command.blockId);
       if (!block) return { ok: false, error: 'ブロックが見つかりません' };
       const next = assignBlock(station, block, settings);
-      return { ok: true, station: next, message: `ブロック ${block.name} に切り替え(${describeCard(next, tournament)})` };
+      return { ok: true, station: next, message: `ブロック ${block.name} に切り替え(${describeStart(next, tournament)})` };
     }
     case 'selectCard': {
       const card = tournament.blocks.flatMap((b) => b.cards).find((c) => c.key === command.cardKey);
-      const listed = station.sequence.indexOf(command.cardKey);
-      if (!card && listed >= 0 && station.cards[command.cardKey]) {
-        const next = show(station, command.cardKey, listed);
-        return { ok: true, station: next, message: `カードを変更(${describeCard(next, tournament)})` };
-      }
-      if (!card) return { ok: false, error: 'カードが見つかりません' };
-      const cards = { ...station.cards };
-      cards[card.key] = cardStateFor(cards[card.key], card.teamIds, card.blockId);
-      const index = station.sequence.indexOf(card.key);
-      const next = show({ ...station, cards }, card.key, index >= 0 ? index : station.cursor);
+      const index = station.sequence.indexOf(command.cardKey);
+      const existing = station.cards[command.cardKey];
+      const selected = card ? cardStateFor(existing, card.teamIds, card.blockId) : index >= 0 ? existing : undefined;
+      if (!selected) return { ok: false, error: 'カードが見つかりません' };
+      const next = select(station, command.cardKey, selected, index >= 0 ? index : station.cursor);
       return { ok: true, station: next, message: `カードを変更(${describeCard(next, tournament)})` };
     }
     case 'selectCustom': {
@@ -203,9 +245,8 @@ export function applyCommand(station: StationState, command: StationCommand, ctx
         return { ok: false, error: 'チームが見つかりません' };
       }
       const key = customCardKey(command.teamIds);
-      const cards = { ...station.cards };
-      cards[key] ??= newCardState(command.teamIds, null);
-      const next = show({ ...station, cards }, key, station.cursor);
+      const existing = station.cards[key] ?? newCardState(command.teamIds, null);
+      const next = select(station, key, existing.swapped ? { ...existing, swapped: false } : existing, station.cursor);
       return { ok: true, station: next, message: `カードを自由選択(${describeCard(next, tournament)})` };
     }
     case 'adjustWin': {

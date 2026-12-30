@@ -6,11 +6,14 @@ import {
   assignBlock,
   assignCards,
   clearBlock,
-  describeCard,
+  describeStart,
   emptyStation,
+  isOutdated,
   reevaluate,
   resetScores,
   tick,
+  undecidedAhead,
+  winTargetOf,
   type CommandContext,
 } from '../domain/stationState';
 import { DEFAULT_SETTINGS } from '../schemas';
@@ -76,14 +79,21 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
       fail('操作の内容が正しくありません');
       return;
     }
-    const { station, source, command } = parsed.data;
-    const result = applyCommand(currentStation(station), command, context());
+    const { station, source, command, seen } = parsed.data;
+    const before = currentStation(station);
+    if (isOutdated(before, command, seen)) {
+      fail('押したあとに表示中のカードか勝利数が変わったので、実行しませんでした。いまの表示を確かめて、必要ならもう一度押してください');
+      return;
+    }
+    const result = applyCommand(before, command, context());
     if (!result.ok) {
       fail(result.error);
       return;
     }
-    save(station, result.station);
-    log(station, source, result.message);
+    if (result.station !== before) {
+      save(station, result.station);
+      log(station, source, result.message);
+    }
     succeed();
   });
 
@@ -96,9 +106,9 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
   });
 
   setInterval(() => {
-    const now = Date.now();
+    const ctx = { now: Date.now(), settings: currentSettings() };
     for (const station of stationNumbers) {
-      const next = tick(currentStation(station), now);
+      const next = tick(currentStation(station), ctx);
       if (next) {
         save(station, next);
         log(station, 'auto', next.current ? '決着後の保持時間が過ぎたので次の試合へ' : '最後の試合が終わったので空表示に');
@@ -118,14 +128,16 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
       const block = blockId === null ? undefined : current.blocks.find((b) => b.id === blockId);
       const next = block ? assignBlock(currentStation(station), block, currentValues) : clearBlock(currentStation(station));
       save(station, next);
-      const detail = block ? `ブロック ${block.name}、${describeCard(next, current)}` : '割り当てなし';
+      const detail = block ? `ブロック ${block.name}、${describeStart(next, current)}` : '割り当てなし';
       log(station, 'wave', `${waveName} を反映(${detail})`);
     },
     startFinals(station, name, cards) {
-      const next = assignCards(currentStation(station), cards);
+      const values = currentSettings();
+      const next = assignCards(currentStation(station), cards, values);
       save(station, next);
-      const rest = cards.length > 1 ? `、続けて ${cards.length - 1} 試合` : '';
-      const detail = cards.length > 0 ? `${describeCard(next, currentTournament())}${rest}` : '試合なし';
+      const ahead = undecidedAhead(next, winTargetOf(values));
+      const rest = ahead > 0 ? `、続けて ${ahead} 試合` : '';
+      const detail = cards.length > 0 ? `${describeStart(next, currentTournament())}${rest}` : '試合なし';
       log(station, 'wave', `${name} を開始(${detail})`);
     },
     note(station, source, message) {
