@@ -1,17 +1,19 @@
 import './CardPanel.css';
-import { useState, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import type { Side, StationCommand, StationCommandMessage } from '@/domain/commands';
 import { PLAYER_SLOTS, type TeamFieldEdit } from '@/domain/teamEdits';
 import type { SideView, StationView } from '@/domain/view';
 
-type Editing = { side: Side; field: 'name' } | { side: Side; field: 'player'; index: number };
+type Target = { side: Side; field: 'name' } | { side: Side; field: 'player'; index: number };
+
+export type Editing = { target: Target; draft: string };
 
 const SIDES: Side[] = ['alpha', 'bravo'];
 const SIDE_LABEL: Record<Side, string> = { alpha: 'アルファ', bravo: 'ブラボー' };
 
-function sameTarget(a: Editing | null, b: Editing): boolean {
-  if (!a || a.side !== b.side || a.field !== b.field) return false;
+function sameTarget(a: Target, b: Target): boolean {
+  if (a.side !== b.side || a.field !== b.field) return false;
   return a.field === 'name' || (b.field === 'player' && a.index === b.index);
 }
 
@@ -20,50 +22,53 @@ export function CardPanel(props: {
   source: StationCommandMessage['source'];
   view: StationView;
   winTarget: number;
+  editing: Editing | null;
+  onEdit: (editing: Editing | null) => void;
   send: (command: StationCommand) => void;
   onError: (message: string) => void;
 }) {
-  const { station, source, view, winTarget, send, onError } = props;
+  const { station, source, view, winTarget, editing, onEdit, send, onError } = props;
   const teamEdits = useReplicant('teamEdits');
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [draft, setDraft] = useState('');
 
   const sideView = (side: Side): SideView => (side === 'alpha' ? view.alpha : view.bravo);
 
   const submit = (side: Side, edit: TeamFieldEdit) => {
+    onEdit(null);
     onError('');
     nodecg
       .sendMessage('editTeam', { station, source, teamId: sideView(side).team.id, edit })
       .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
   };
 
-  const toEdit = (target: Editing, value: string | null): TeamFieldEdit =>
+  const toEdit = (target: Target, value: string | null): TeamFieldEdit =>
     target.field === 'name' ? { field: 'name', value } : { field: 'player', index: target.index, value };
 
-  const start = (target: Editing, current: string) => {
-    setEditing(target);
-    setDraft(current);
-  };
-
-  const save = (current: string) => {
-    if (!editing) return;
+  const save = ({ target, draft }: Editing, current: string) => {
     const value = draft.trim();
-    if (value !== current) submit(editing.side, toEdit(editing, value));
-    setEditing(null);
+    if (value !== current) submit(target.side, toEdit(target, value));
+    else onEdit(null);
   };
 
-  const cells = (side: Side, label: string, target: Editing, current: string, edited: boolean) => {
-    const active = sameTarget(editing, target);
+  const cells = (side: Side, label: string, target: Target, current: string, edited: boolean) => {
+    const active = editing && sameTarget(editing.target, target) ? editing : null;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') save(current);
-      if (e.key === 'Escape') setEditing(null);
+      // Safari では、変換を確定する Enter が isComposing にならず、keyCode 229 で届く
+      if (!active || e.nativeEvent.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') save(active, current);
+      if (e.key === 'Escape') onEdit(null);
     };
     return (
       <>
         <th className="card-row-label">{label}</th>
         <td>
           {active ? (
-            <input className="edit-input" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} autoFocus />
+            <input
+              className="edit-input"
+              value={active.draft}
+              onChange={(e) => onEdit({ target, draft: e.target.value })}
+              onKeyDown={onKeyDown}
+              autoFocus
+            />
           ) : (
             <span className="field-value">
               {current || <span className="muted">(空欄)</span>}
@@ -74,10 +79,10 @@ export function CardPanel(props: {
         <td className="action-cell">
           {active ? (
             <>
-              <button className="btn-sm btn-save" onClick={() => save(current)}>
+              <button className="btn-sm btn-save" onClick={() => save(active, current)}>
                 保存
               </button>
-              <button className="btn-sm btn-cancel" onClick={() => setEditing(null)}>
+              <button className="btn-sm btn-cancel" onClick={() => onEdit(null)}>
                 取消
               </button>
             </>
@@ -88,7 +93,7 @@ export function CardPanel(props: {
                   戻す
                 </button>
               )}
-              <button className="btn-sm btn-edit" onClick={() => start(target, current)}>
+              <button className="btn-sm btn-edit" onClick={() => onEdit({ target, draft: current })}>
                 編集
               </button>
             </>

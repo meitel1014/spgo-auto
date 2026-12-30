@@ -10,7 +10,7 @@ import { winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
 import type { Block, LogEntry, LogSource, StationState, Tournament } from '@/schemas';
-import { CardPanel } from './CardPanel';
+import { CardPanel, type Editing } from './CardPanel';
 
 const SOURCE_LABEL: Record<LogSource, string> = {
   station: 'Station',
@@ -151,6 +151,8 @@ function StationPanel({ station, source }: { station: number; source: StationCom
   const [error, setError] = useState('');
   const [blockChoice, setBlockChoice] = useState('');
   const [customTeams, setCustomTeams] = useState<[string, string]>(['', '']);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [lastCard, setLastCard] = useState<string | null>(null);
 
   const state = stations?.[String(station)];
   const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
@@ -158,9 +160,16 @@ function StationPanel({ station, source }: { station: number; source: StationCom
   const view = resolveStationView(state, tournament, winTarget, finals?.sets);
   const now = useNow(Boolean(state?.advanceAt));
 
+  const shownCard = view && [view.cardKey, view.alpha.team.id, view.bravo.team.id].join();
+  if (shownCard !== lastCard) {
+    setLastCard(shownCard);
+    setEditing(null);
+  }
+
   if (!state || !tournament) return <p className="muted">読み込み中</p>;
 
   const send = (command: StationCommand) => {
+    setEditing(null);
     setError('');
     nodecg
       .sendMessage('stationCommand', { station, source, command })
@@ -180,7 +189,16 @@ function StationPanel({ station, source }: { station: number; source: StationCom
       <section className="section">
         <h2>現在のカード</h2>
         {view ? (
-          <CardPanel key={view.cardKey} station={station} source={source} view={view} winTarget={winTarget} send={send} onError={setError} />
+          <CardPanel
+            station={station}
+            source={source}
+            view={view}
+            winTarget={winTarget}
+            editing={editing}
+            onEdit={setEditing}
+            send={send}
+            onError={setError}
+          />
         ) : (
           <p className="muted">カードなし(グラフィックは空表示)</p>
         )}
