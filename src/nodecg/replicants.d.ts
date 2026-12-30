@@ -1,6 +1,7 @@
 import type {
   Finals,
   FinalsOverrides,
+  FinalsWaves,
   GraphicStatus,
   Settings,
   SheetData,
@@ -22,4 +23,5 @@ export type ReplicantMap = {
   teamEdits: TeamEdits;
   finals: Finals;
   finalsOverrides: FinalsOverrides;
+  finalsWaves: FinalsWaves;
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FinalSet } from '../schemas';
-import { makeBlock, makeTournament } from './testFixtures';
+import type { FinalsWave } from '../schemas';
+import { FINALS_PHASE as PHASE, makeBlock, makeFinalSet as set, makeTournament } from './testFixtures';
 import {
   carryOverFinals,
   compareIdentifiers,
@@ -18,6 +18,7 @@ import {
   setFinalsSlot,
   setsAtStation,
 } from './finals';
+import { addFinalsWave, setFinalsWaveSlot } from './finalsWaves';
 
 function raw(overrides: Record<string, unknown>) {
   return rawFinalSetSchema.parse({
@@ -32,25 +33,6 @@ function raw(overrides: Record<string, unknown>) {
     ],
     ...overrides,
   });
-}
-
-const PHASE = { id: '9', name: '決勝', order: 2 };
-
-function set(identifier: string, round: number, stationNumber: number | null, extra: Partial<FinalSet> = {}): FinalSet {
-  const { wave, station } = parseStationNumber(stationNumber);
-  const roundText = extra.roundText ?? `Round ${round}`;
-  return {
-    key: `finals:g:${identifier}`,
-    phase: PHASE,
-    identifier,
-    round,
-    roundText,
-    wave,
-    station,
-    onStream: false,
-    teamIds: ['x', 'y'],
-    ...extra,
-  };
 }
 
 describe('parseStationNumber', () => {
@@ -141,7 +123,7 @@ describe('finalsGroups', () => {
   });
 
   it('配信台の試合と、配信設備のない Station の試合を分けて挙げる', () => {
-    const extras = roundExtras(sets, groups[0], [1, 3, 5], {});
+    const extras = roundExtras(sets, groups[0], [1, 3, 5], {}, []);
     expect(extras.onStream.map((s) => s.identifier)).toEqual(['L']);
     expect(extras.notStreamed.map((s) => s.identifier)).toEqual(['B']);
     expect(extras.unassigned).toEqual([]);
@@ -170,8 +152,8 @@ describe('トーナメントのフェーズが 2 つある大会', () => {
 
   it('選択肢と、映らない試合の一覧に、別のフェーズの試合を混ぜない', () => {
     expect(roundSets(sets, groups[0]).map((s) => s.key)).toEqual(['finals:u:A']);
-    expect(roundExtras(sets, groups[0], [1], {}).onStream).toEqual([]);
-    expect(roundExtras(sets, groups[2], [1], {}).onStream.map((s) => s.key)).toEqual(['finals:l:B']);
+    expect(roundExtras(sets, groups[0], [1], {}, []).onStream).toEqual([]);
+    expect(roundExtras(sets, groups[2], [1], {}, []).onStream.map((s) => s.key)).toEqual(['finals:l:B']);
   });
 });
 
@@ -299,8 +281,8 @@ describe('試合の選び直し', () => {
 
   describe('映らない試合の一覧', () => {
     const all = [...sets, set('M', 1, null)];
-    const extras = (overrides = {}) =>
-      Object.fromEntries(Object.entries(roundExtras(all, wave1, [1, 3, 5], overrides)).map(([name, list]) => [name, list.map((s) => s.identifier)]));
+    const extras = (overrides = {}, waves: FinalsWave[] = []) =>
+      Object.fromEntries(Object.entries(roundExtras(all, wave1, [1, 3, 5], overrides, waves)).map(([name, list]) => [name, list.map((s) => s.identifier)]));
 
     it('選び直していなければ、start.gg の割り振りどおりに分ける', () => {
       expect(extras()).toEqual({ onStream: ['L'], unassigned: ['M'], notStreamed: ['B'], displaced: [] });
@@ -321,6 +303,21 @@ describe('試合の選び直し', () => {
       const [, wave2] = finalsGroups(all);
       const overrides = setFinalsSlot(change({}, 3, 0, null), wave2, all, { station: 3, slot: 0, setKey: key('C') });
       expect(extras(overrides).displaced).toEqual([]);
+    });
+
+    it('追加した WAVE で映る試合は、どの一覧からも外す', () => {
+      const overrides = change({}, 3, 0, null);
+      expect(extras(overrides)).toEqual({ onStream: ['L'], unassigned: ['M'], notStreamed: ['B'], displaced: ['C'] });
+      let waves = addFinalsWave([], 'x');
+      for (const [station, slot, identifier] of [[1, 0, 'L'], [1, 1, 'M'], [3, 0, 'B'], [3, 1, 'C']] as const) {
+        waves = setFinalsWaveSlot(waves, 'x', all, { station, slot, setKey: key(identifier) });
+      }
+      expect(extras(overrides, waves)).toEqual({ onStream: [], unassigned: [], notStreamed: [], displaced: [] });
+    });
+
+    it('追加した WAVE に入っていても、配信設備のない Station の割り当てなら映らない', () => {
+      const waves = setFinalsWaveSlot(addFinalsWave([], 'x'), 'x', all, { station: 7, slot: 0, setKey: key('L') });
+      expect(extras({}, waves).onStream).toEqual(['L']);
     });
   });
 

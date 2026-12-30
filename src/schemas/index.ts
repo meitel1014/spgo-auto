@@ -30,3 +30,6 @@ export type { FinalSet, Finals, FinalsPhase } from './finals';
 
 export { finalsOverridesSchema } from './finalsOverrides';
 export type { FinalsOverrides } from './finalsOverrides';
+
+export { finalsWavesSchema } from './finalsWaves';
+export type { FinalsWave, FinalsWaves } from './finalsWaves';
