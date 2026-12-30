@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { NodeCG } from './nodecg';
 
 const heartbeatSchema = z.object({ station: z.number().int().min(1) });
-const TIMEOUT_MS = 15_000;
+// 映っていないページでは、ブラウザーが 5 秒おきの生存通知を約 60 秒おきに間引く
+const TIMEOUT_MS = 90_000;
 const CHECK_INTERVAL_MS = 3000;
 
 export function setupGraphicStatus(nodecg: NodeCG, stations: number[]) {
