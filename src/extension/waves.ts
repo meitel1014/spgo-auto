@@ -9,7 +9,7 @@ import {
 } from '../domain/finals';
 import { parseStartggUrl } from '../domain/startggUrl';
 import { waveCommandSchema } from '../domain/waveCommands';
-import { buildDefaultWaves, clearChangedReflections, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
+import { buildDefaultWaves, nextWaveLabel, pruneWaves, setAssignment, syncWaves, waveName } from '../domain/waves';
 import type { Tournament, WavePlan } from '../schemas';
 import { detailOf, messageOf } from './errors';
 import { createTurns } from './latest';
@@ -27,21 +27,14 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
   const finalsOverrides = nodecg.Replicant('finalsOverrides');
 
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-  const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [], reflected: {} });
+  const currentPlan = (): WavePlan => snapshot(wavePlan.value ?? { waves: [] });
   const currentTournament = (): Tournament =>
     snapshot(tournament.value ?? { teams: {}, blocks: [], fetchedAt: null });
 
   const syncPlan = (reset: boolean) => {
-    const plan = currentPlan();
     const { blocks } = currentTournament();
     if (blocks.length === 0 && !reset) return;
-    const { waves, rebuilt } = reset
-      ? { waves: buildDefaultWaves(blocks, stations), rebuilt: true }
-      : syncWaves(plan.waves, blocks, stations);
-    const reflected = rebuilt
-      ? {}
-      : waves.reduce((kept, wave, index) => clearChangedReflections(kept, index, plan.waves[index], wave), plan.reflected);
-    wavePlan.value = { waves, reflected };
+    wavePlan.value = { waves: reset ? buildDefaultWaves(blocks, stations) : syncWaves(currentPlan().waves, blocks, stations) };
   };
   syncPlan(false);
 
@@ -113,14 +106,12 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           fail('割り当て先が見つかりません');
           return;
         }
-        const waves = setAssignment(plan.waves, command.wave, command.station, command.blockId);
-        const reflected = clearChangedReflections(plan.reflected, command.wave, plan.waves[command.wave], waves[command.wave]);
-        wavePlan.value = { waves, reflected };
+        wavePlan.value = { waves: setAssignment(plan.waves, command.wave, command.station, command.blockId) };
         break;
       }
       case 'addWave': {
         const [empty] = pruneWaves([{ label: nextWaveLabel(plan.waves), assignments: {} }], blocks, stations);
-        wavePlan.value = { ...plan, waves: [...plan.waves, empty] };
+        wavePlan.value = { waves: [...plan.waves, empty] };
         break;
       }
       case 'removeWave': {
@@ -128,13 +119,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
           fail('WAVE が見つかりません');
           return;
         }
-        const reflected = Object.fromEntries(
-          Object.entries(plan.reflected).map(([station, index]) => [
-            station,
-            index === null || index === command.wave ? null : index > command.wave ? index - 1 : index,
-          ]),
-        );
-        wavePlan.value = { waves: plan.waves.filter((_, index) => index !== command.wave), reflected };
+        wavePlan.value = { waves: plan.waves.filter((_, index) => index !== command.wave) };
         break;
       }
       case 'setFinalsSlot':
@@ -171,9 +156,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
             .filter(isReady)
             .map((set) => ({ key: set.key, teamIds: set.teamIds }));
           store.startFinals(station, group.name, cards);
-          plan.reflected[String(station)] = null;
         }
-        wavePlan.value = plan;
         break;
       }
       case 'resetPlan':
@@ -188,9 +171,7 @@ export function setupWaves(nodecg: NodeCG, store: StationStore, teams: TeamServi
         }
         for (const station of targets) {
           store.reflectWave(station, waveName(wave), wave.assignments[String(station)] ?? null);
-          plan.reflected[String(station)] = command.wave;
         }
-        wavePlan.value = plan;
         break;
       }
     }

@@ -141,7 +141,7 @@ describe('finalsGroups', () => {
   });
 
   it('配信台の試合と、配信設備のない Station の試合を分けて挙げる', () => {
-    const extras = roundExtras(sets, groups[0], [1, 3, 5]);
+    const extras = roundExtras(sets, groups[0], [1, 3, 5], {});
     expect(extras.onStream.map((s) => s.identifier)).toEqual(['L']);
     expect(extras.notStreamed.map((s) => s.identifier)).toEqual(['B']);
     expect(extras.unassigned).toEqual([]);
@@ -170,8 +170,8 @@ describe('トーナメントのフェーズが 2 つある大会', () => {
 
   it('選択肢と、映らない試合の一覧に、別のフェーズの試合を混ぜない', () => {
     expect(roundSets(sets, groups[0]).map((s) => s.key)).toEqual(['finals:u:A']);
-    expect(roundExtras(sets, groups[0], [1]).onStream).toEqual([]);
-    expect(roundExtras(sets, groups[2], [1]).onStream.map((s) => s.key)).toEqual(['finals:l:B']);
+    expect(roundExtras(sets, groups[0], [1], {}).onStream).toEqual([]);
+    expect(roundExtras(sets, groups[2], [1], {}).onStream.map((s) => s.key)).toEqual(['finals:l:B']);
   });
 });
 
@@ -295,6 +295,33 @@ describe('試合の選び直し', () => {
     const overrides = change({}, 1, 0, 'B');
     const next = sets.map((s) => ({ ...s, phase: { ...PHASE, id: '10' } }));
     expect(effectiveSets(finalsGroups(next)[0], 1, next, overrides).map((s) => s.identifier)).toEqual(['A', 'Q']);
+  });
+
+  describe('映らない試合の一覧', () => {
+    const all = [...sets, set('M', 1, null)];
+    const extras = (overrides = {}) =>
+      Object.fromEntries(Object.entries(roundExtras(all, wave1, [1, 3, 5], overrides)).map(([name, list]) => [name, list.map((s) => s.identifier)]));
+
+    it('選び直していなければ、start.gg の割り振りどおりに分ける', () => {
+      expect(extras()).toEqual({ onStream: ['L'], unassigned: ['M'], notStreamed: ['B'], displaced: [] });
+    });
+
+    it('選び直して映ることになった試合は、どの一覧からも外す', () => {
+      let overrides = change({}, 5, 0, 'L');
+      overrides = change(overrides, 5, 1, 'B');
+      overrides = setFinalsSlot(overrides, wave1, all, { station: 3, slot: 1, setKey: key('M') });
+      expect(extras(overrides)).toEqual({ onStream: [], unassigned: [], notStreamed: [], displaced: [] });
+    });
+
+    it('選び直しで外れて映らなくなった試合を挙げる', () => {
+      expect(extras(change({}, 3, 0, 'B'))).toEqual({ onStream: ['L'], unassigned: ['M'], notStreamed: [], displaced: ['C'] });
+    });
+
+    it('同じラウンドの別の WAVE で映る試合は、映らない試合に数えない', () => {
+      const [, wave2] = finalsGroups(all);
+      const overrides = setFinalsSlot(change({}, 3, 0, null), wave2, all, { station: 3, slot: 0, setKey: key('C') });
+      expect(extras(overrides).displaced).toEqual([]);
+    });
   });
 
   it('start.gg の割り振りに戻せる', () => {

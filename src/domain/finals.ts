@@ -164,12 +164,19 @@ export function isReady(set: FinalSet): set is FinalSet & { teamIds: [string, st
   return set.teamIds[0] !== null && set.teamIds[1] !== null;
 }
 
-export function roundExtras(sets: FinalSet[], group: FinalsGroup, stations: number[]) {
-  const sameRound = roundSets(sets, group);
+export function roundExtras(sets: FinalSet[], group: FinalsGroup, stations: number[], overrides: FinalsOverrides) {
+  const sameRound = finalsGroups(roundSets(sets, group));
+  const shown = new Set(
+    sameRound.flatMap((g) => stations.flatMap((station) => effectiveSets(g, station, sets, overrides))).map((set) => set.key),
+  );
+  const missing = (list: FinalSet[]) => list.filter((set) => !shown.has(set.key));
+  const isStreamed = (set: FinalSet) => set.station !== null && stations.includes(set.station);
+  const withoutStation = missing(roundSets(sets, group)).filter((set) => set.station === null);
   return {
-    onStream: sameRound.filter((set) => set.station === null && set.onStream),
-    unassigned: sameRound.filter((set) => set.station === null && !set.onStream),
-    notStreamed: group.sets.filter((set) => set.station !== null && !stations.includes(set.station)),
+    onStream: withoutStation.filter((set) => set.onStream),
+    unassigned: withoutStation.filter((set) => !set.onStream),
+    notStreamed: missing(group.sets).filter((set) => !isStreamed(set)),
+    displaced: missing(group.sets).filter(isStreamed),
   };
 }
 

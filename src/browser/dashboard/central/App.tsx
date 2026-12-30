@@ -6,9 +6,9 @@ import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
 import { resolveStationView } from '@/domain/view';
 import type { WaveCommand } from '@/domain/waveCommands';
-import { isInProgress, unassignedBlocks, waveName } from '@/domain/waves';
+import { currentWaves, isInProgress, isReflected, unassignedBlocks, waveName } from '@/domain/waves';
 import { bundleConfigSchema, DEFAULT_SETTINGS } from '@/schemas';
-import type { Block, FinalSet, FinalsOverrides, Stations, Tournament, WavePlan } from '@/schemas';
+import type { Block, FinalSet, FinalsOverrides, LogEntry, Stations, Tournament, WavePlan } from '@/schemas';
 import { FinalsPanel } from './FinalsPanel';
 
 function errorText(e: unknown): string {
@@ -52,6 +52,8 @@ function WaveSection(props: {
     const warning = `進行中の Station が ${busy.length} あります(Station ${busy.join(', ')})。${waveName(wave)} を開始すると、すべての Station が割り当てたブロックに切り替わり、決着していない最初のカードから始まります。開始しますか?`;
     if (busy.length > 0 && !window.confirm(warning)) return;
     const name = waveName(wave);
+    setError('');
+    setStarted('');
     void nodecg
       .sendMessage('waveCommand', { type: 'reflect', wave: waveIndex, stations: stationNumbers })
       .then(() => setStarted(`${name} を開始しました`))
@@ -144,7 +146,7 @@ function WaveSection(props: {
                         ))}
                       </select>
                     </td>
-                    <td>{plan.reflected[String(n)] === waveIndex ? <span className="ok">反映済み</span> : <span className="muted">未反映</span>}</td>
+                    <td>{isReflected(wave, n, stations[String(n)]) ? <span className="ok">反映済み</span> : <span className="muted">未反映</span>}</td>
                   </tr>
                 );
               })}
@@ -161,6 +163,16 @@ function WaveSection(props: {
         </>
       )}
     </section>
+  );
+}
+
+function LatestLog({ entry }: { entry: LogEntry | undefined }) {
+  if (!entry) return null;
+  return (
+    <>
+      <span className="muted">{new Date(entry.at).toLocaleTimeString('ja-JP')} </span>
+      <span className={entry.ignored ? 'warning' : ''}>{entry.message}</span>
+    </>
   );
 }
 
@@ -190,7 +202,8 @@ function StationList(props: {
             <th>カード</th>
             <th className="number">スコア</th>
             <th className="number">自動進行</th>
-            <th>直近の履歴</th>
+            <th>直近の検出</th>
+            <th>直近の操作</th>
           </tr>
         </thead>
         <tbody>
@@ -199,8 +212,7 @@ function StationList(props: {
             const state = stations[key];
             const view = resolveStationView(state, tournament, winTarget, finalSets);
             const connected = graphicStatus?.[key] ?? false;
-            const reflected = plan.reflected[key];
-            const latest = stationLogs?.[key]?.at(-1);
+            const logs = stationLogs?.[key] ?? [];
             const remaining = state?.advanceAt ? Math.max(0, Math.ceil((state.advanceAt - now) / 1000)) : null;
             return (
               <tr key={n}>
@@ -209,18 +221,16 @@ function StationList(props: {
                   <span className={connected ? 'dot connected' : 'dot'} />
                   {connected ? '接続中' : '未接続'}
                 </td>
-                <td>{reflected !== null && reflected !== undefined ? (plan.waves[reflected] ? waveName(plan.waves[reflected]) : '') : ''}</td>
+                <td>{currentWaves(plan.waves, n, state).map(waveName).join('、')}</td>
                 <td>{view?.blockName ?? view?.label ?? ''}</td>
                 <td>{view ? `${view.alpha.team.name} 対 ${view.bravo.team.name}` : <span className="muted">カードなし</span>}</td>
                 <td className="number">{view ? `${view.alpha.wins}-${view.bravo.wins}` : ''}</td>
                 <td className="number">{remaining !== null ? `あと ${remaining} 秒` : ''}</td>
                 <td>
-                  {latest && (
-                    <>
-                      <span className="muted">{new Date(latest.at).toLocaleTimeString('ja-JP')} </span>
-                      {latest.message}
-                    </>
-                  )}
+                  <LatestLog entry={logs.filter((entry) => entry.source === 'detection').at(-1)} />
+                </td>
+                <td>
+                  <LatestLog entry={logs.filter((entry) => entry.source !== 'detection').at(-1)} />
                 </td>
               </tr>
             );

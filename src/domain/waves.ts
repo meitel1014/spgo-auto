@@ -1,5 +1,5 @@
 import type { Block, StationState, Wave } from '../schemas';
-import { currentCard, isDecided } from './stationState';
+import { currentCard, isDecided, undecidedAhead } from './stationState';
 
 function emptyAssignments(stations: number[]): Record<string, string | null> {
   return Object.fromEntries(stations.map((station) => [String(station), null]));
@@ -56,14 +56,9 @@ export function pruneWaves(waves: Wave[], blocks: Block[], stations: number[]): 
   });
 }
 
-export function syncWaves(
-  waves: Wave[],
-  blocks: Block[],
-  stations: number[],
-): { waves: Wave[]; rebuilt: boolean } {
+export function syncWaves(waves: Wave[], blocks: Block[], stations: number[]): Wave[] {
   const pruned = pruneWaves(waves, blocks, stations);
-  if (hasAssignments(pruned)) return { waves: pruned, rebuilt: false };
-  return { waves: buildDefaultWaves(blocks, stations), rebuilt: true };
+  return hasAssignments(pruned) ? pruned : buildDefaultWaves(blocks, stations);
 }
 
 export function setAssignment(waves: Wave[], waveIndex: number, station: number, blockId: string | null): Wave[] {
@@ -73,18 +68,15 @@ export function setAssignment(waves: Wave[], waveIndex: number, station: number,
   });
 }
 
-export function clearChangedReflections(
-  reflected: Record<string, number | null>,
-  waveIndex: number,
-  before: Wave,
-  after: Wave,
-): Record<string, number | null> {
-  return Object.fromEntries(
-    Object.entries(reflected).map(([station, index]) => {
-      const changed = (before.assignments[station] ?? null) !== (after.assignments[station] ?? null);
-      return [station, index === waveIndex && changed ? null : index];
-    }),
-  );
+export function isReflected(wave: Wave, station: number, state: StationState | undefined): boolean {
+  if (!state) return false;
+  const blockId = wave.assignments[String(station)] ?? null;
+  return blockId === null ? state.blockId === null && state.sequence.length === 0 : state.blockId === blockId;
+}
+
+export function currentWaves(waves: Wave[], station: number, state: StationState | undefined): Wave[] {
+  const blockId = state?.blockId;
+  return blockId ? waves.filter((wave) => wave.assignments[String(station)] === blockId) : [];
 }
 
 export function unassignedBlocks(waves: Wave[], blocks: Block[]): Block[] {
@@ -96,5 +88,5 @@ export function isInProgress(station: StationState | undefined, winTarget: numbe
   if (!station) return false;
   const card = currentCard(station);
   if (!card) return false;
-  return !isDecided(card, winTarget) || station.cursor < station.sequence.length - 1;
+  return !isDecided(card, winTarget) || undecidedAhead(station, winTarget) > 0;
 }

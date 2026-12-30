@@ -5,12 +5,7 @@ export const waveSchema = z.object({
   assignments: z.record(z.string().nullable()),
 });
 
-export const wavePlanSchema = z
-  .object({
-    waves: z.array(waveSchema),
-    reflected: z.record(z.number().int().nullable()),
-  })
-  .default({ waves: [], reflected: {} });
+export const wavePlanSchema = z.object({ waves: z.array(waveSchema) }).default({ waves: [] });
 
 export type Wave = z.infer<typeof waveSchema>;
 export type WavePlan = z.infer<typeof wavePlanSchema>;

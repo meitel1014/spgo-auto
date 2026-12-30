@@ -38,7 +38,7 @@ export function FinalsPanel(props: {
   const [error, setError] = useState('');
   const [started, setStarted] = useState('');
 
-  const extras = roundExtras(allSets, group, stationNumbers);
+  const extras = roundExtras(allSets, group, stationNumbers, overrides);
   const candidates = roundSets(allSets, group);
   const assigned = (n: number) => effectiveSets(group, n, allSets, overrides);
   const streamed = stationNumbers.flatMap(assigned);
@@ -116,6 +116,9 @@ export function FinalsPanel(props: {
           })}
         </tbody>
       </table>
+      {extras.displaced.length > 0 && (
+        <p className="warning">選び直しで映らなくなった試合: {extras.displaced.map((set) => matchText(tournament, set)).join('、')}</p>
+      )}
       {extras.onStream.length > 0 && (
         <p className="muted">配信台(メインステージ)の試合: {extras.onStream.map((set) => matchText(tournament, set)).join('、')}</p>
       )}

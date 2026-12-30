@@ -5,9 +5,10 @@ import { applyCommand, assignBlock, emptyStation } from './stationState';
 import { makeBlock, makeSettings, makeTournament } from './testFixtures';
 import {
   buildDefaultWaves,
-  clearChangedReflections,
+  currentWaves,
   hasAssignments,
   isInProgress,
+  isReflected,
   pruneWaves,
   setAssignment,
   nextWaveLabel,
@@ -94,18 +95,32 @@ describe('割り当ての編集', () => {
     expect(waves[0].assignments).toEqual({ '1': null, '3': 'b2', '5': null });
   });
 
-  it('反映済みの WAVE で割り当てが変わった Station は、未反映に戻す', () => {
-    const before = buildDefaultWaves(blocks(6), THREE);
-    const after = setAssignment(before, 0, 3, 'b1');
-    const reflected = { '1': 0, '3': 0, '5': 0 };
-    expect(clearChangedReflections(reflected, 0, before[0], after[0])).toEqual({ '1': 0, '3': null, '5': 0 });
+});
+
+describe('反映の状態', () => {
+  const [wave1, wave2] = buildDefaultWaves(blocks(6), THREE);
+  const holding = (blockId: string | null, sequence: string[] = []) => ({ ...emptyStation(), blockId, sequence });
+
+  it('割り当てたブロックを Station が持っていれば反映済み', () => {
+    expect(isReflected(wave1, 3, holding('b2'))).toBe(true);
+    expect(isReflected(wave1, 3, holding('b1'))).toBe(false);
+    expect(isReflected(wave1, 3, holding(null))).toBe(false);
+    expect(isReflected(wave1, 3, undefined)).toBe(false);
   });
 
-  it('別の WAVE を反映している Station は、割り当てが変わってもそのままにする', () => {
-    const before = buildDefaultWaves(blocks(6), THREE);
-    const after = setAssignment(before, 1, 1, null);
-    const reflected = { '1': 0, '3': 1, '5': null };
-    expect(clearChangedReflections(reflected, 1, before[1], after[1])).toEqual(reflected);
+  it('割り当てなしは、ブロックも決勝の試合も持っていないときだけ反映済み', () => {
+    const wave = { ...wave1, assignments: { ...wave1.assignments, '3': null } };
+    expect(isReflected(wave, 3, holding(null))).toBe(true);
+    expect(isReflected(wave, 3, holding('b2'))).toBe(false);
+    expect(isReflected(wave, 3, holding(null, ['finals:g:A']))).toBe(false);
+  });
+
+  it('Station が持っているブロックから、当てはまる WAVE をすべて求める', () => {
+    const again = { ...wave2, assignments: { ...wave2.assignments, '3': 'b2' } };
+    expect(currentWaves([wave1, wave2], 3, holding('b5'))).toEqual([wave2]);
+    expect(currentWaves([wave1, again], 3, holding('b2'))).toEqual([wave1, again]);
+    expect(currentWaves([wave1, wave2], 3, holding('b1'))).toEqual([]);
+    expect(currentWaves([wave1, wave2], 3, holding(null))).toEqual([]);
   });
 });
 
@@ -122,22 +137,21 @@ describe('syncWaves', () => {
   it('取得し直しても、編集した割り当てを残す', () => {
     const all = blocks(4);
     const edited = setAssignment(buildDefaultWaves(all, TWO), 0, 1, null);
-    expect(syncWaves(edited, all, TWO)).toEqual({ waves: edited, rebuilt: false });
+    expect(syncWaves(edited, all, TWO)).toEqual(edited);
   });
 
   it('別の大会に切り替わって割り当てが 1 つも残らなければ、初期値から作り直す', () => {
     const previous = buildDefaultWaves(blocks(2), TWO);
     const next = blocks(4).map((block) => ({ ...block, id: `new-${block.id}` }));
     const synced = syncWaves(previous, next, TWO);
-    expect(synced.rebuilt).toBe(true);
-    expect(synced.waves.map((w) => w.assignments)).toEqual([
+    expect(synced.map((w) => w.assignments)).toEqual([
       { '1': 'new-b1', '3': 'new-b2' },
       { '1': 'new-b3', '3': 'new-b4' },
     ]);
   });
 
   it('WAVE がまだなければ、初期値から作る', () => {
-    expect(syncWaves([], blocks(2), TWO).waves).toHaveLength(1);
+    expect(syncWaves([], blocks(2), TWO)).toHaveLength(1);
   });
 });
 
@@ -162,6 +176,12 @@ describe('isInProgress', () => {
   it('決着していても、後ろに配信カードが残っていれば進行中', () => {
     const decided = win(win(assignBlock(emptyStation(), block, makeSettings())));
     expect(isInProgress(decided, 2)).toBe(true);
+  });
+
+  it('飛ばしたカードに戻って決着し、後ろも決着済みなら進行中ではない', () => {
+    let station = assignBlock(emptyStation(), block, makeSettings());
+    for (const cursor of [1, 2, 0]) station = win(win({ ...station, cursor, current: station.sequence[cursor], advanceAt: null }));
+    expect(isInProgress(station, 2)).toBe(false);
   });
 
   it('最後の配信カードが決着していれば進行中ではない', () => {

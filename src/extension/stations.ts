@@ -60,10 +60,10 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
     stations.value![String(station)] = snapshot(state);
   };
 
-  const log = (station: number, source: LogSource, message: string) => {
+  const log = (station: number, source: LogSource, message: string, ignored?: true) => {
     const key = String(station);
     const entries = snapshot(stationLogs.value?.[key] ?? []);
-    entries.push({ at: Date.now(), source, message });
+    entries.push({ at: Date.now(), source, message, ...(ignored && { ignored }) });
     stationLogs.value![key] = entries.slice(-MAX_LOG_ENTRIES);
   };
 
@@ -119,9 +119,13 @@ export function setupStations(nodecg: NodeCG, stationNumbers: number[]): Station
   return {
     detect(station, side) {
       const result = applyDetection(currentStation(station), side, context());
-      if (result.accepted) save(station, result.station);
+      if (!result.accepted) {
+        log(station, 'detection', result.message, true);
+        return { accepted: false, reason: result.reason };
+      }
+      save(station, result.station);
       log(station, 'detection', result.message);
-      return result.accepted ? { accepted: true } : { accepted: false, reason: result.reason };
+      return { accepted: true };
     },
     reflectWave(station, waveName, blockId) {
       const { tournament: current, settings: currentValues } = context();

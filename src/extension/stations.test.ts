@@ -98,3 +98,15 @@ describe('開始の履歴', () => {
     expect(logs().at(-1)!.message).toBe(`WAVE 1 を反映(ブロック ${block.name}、すべて決着済み)`);
   });
 });
+
+describe('検出の履歴', () => {
+  it('無視した検出に印を付ける', () => {
+    const { store, logs } = setup();
+    store.detect(1, 'alpha');
+    store.detect(1, 'alpha');
+    expect(logs().slice(-2).map((entry) => [entry.source, Boolean(entry.ignored)])).toEqual([
+      ['detection', false],
+      ['detection', true],
+    ]);
+  });
+});

@@ -6,6 +6,7 @@ export const logEntrySchema = z.object({
   at: z.number(),
   source: logSourceSchema,
   message: z.string(),
+  ignored: z.boolean().optional(),
 });
 
 export const stationLogsSchema = z.record(z.array(logEntrySchema)).default({});
