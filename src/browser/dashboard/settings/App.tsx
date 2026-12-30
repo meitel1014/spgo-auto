@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import type { SettingsPatch, TeamOverride } from '@/domain/settingsCommands';
-import { duplicateNames } from '@/domain/sheetColumns';
+import { duplicateRows } from '@/domain/sheetColumns';
 import { streamStations } from '@/domain/stationNumbers';
 import { winTargetOf } from '@/domain/stationState';
-import { matchTeams } from '@/domain/teamMatching';
+import { leaderOf, matchTeams, normalizeName } from '@/domain/teamMatching';
 import { isInProgress } from '@/domain/waves';
 import { bundleConfigSchema } from '@/schemas';
-import type { Settings, SheetData, Stations, Team, TeamMatch, Tournament } from '@/schemas';
+import type { Settings, SheetData, SheetTeam, Stations, Team, TeamMatch, Tournament } from '@/schemas';
 
 const MATCH_LABEL: Record<TeamMatch, string> = {
   exact: '一致',
@@ -222,6 +222,19 @@ function SheetSettings({ settings, sheetData }: { settings: Settings; sheetData:
   );
 }
 
+function rowsText(groups: { value: string; rows: number[] }[]): string {
+  return groups.map(({ value, rows }) => `${value}(${rows.map((row) => `${row} 行目`).join('、')})`).join('、');
+}
+
+function MatchedRow({ sheetTeam }: { sheetTeam: SheetTeam | null }) {
+  if (!sheetTeam) return <span className="muted">なし</span>;
+  return (
+    <>
+      {leaderOf(sheetTeam) || <span className="muted">(空欄)</span>} <span className="muted">{sheetTeam.row} 行目</span>
+    </>
+  );
+}
+
 function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheetData: SheetData }) {
   const [showAll, setShowAll] = useState(false);
   const { error, run } = useSender();
@@ -229,28 +242,34 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
   const counts = teams.reduce<Record<string, number>>((acc, team) => ({ ...acc, [team.match]: (acc[team.match] ?? 0) + 1 }), {});
   const teamEdits = useReplicant('teamEdits');
   const isEdited = (team: Team) => Boolean(teamEdits?.[team.id]);
-  const visible = teams.filter((team) => showAll || team.match !== 'exact' || isEdited(team));
+  const isSpecified = (team: Team) => sheetData.overrides[team.id] !== undefined;
+  const visible = teams.filter((team) => showAll || team.match !== 'exact' || isEdited(team) || isSpecified(team));
 
   const matched = matchTeams(teams, sheetData.teams, sheetData.overrides);
-  const rowOf = (team: Team): number | null => {
+  const sheetTeamOf = (team: Team): SheetTeam | null => {
     const index = matched[team.id]?.sheetIndex ?? null;
-    return index === null ? null : sheetData.teams[index].row;
+    return index === null ? null : sheetData.teams[index];
   };
-  const duplicates = duplicateNames(sheetData.teams);
+  const sameNames = duplicateRows(sheetData.teams, (sheetTeam) => sheetTeam.name);
+  const sameLeaders = duplicateRows(sheetData.teams, leaderOf);
+  const withoutLeader = sheetData.teams.filter((sheetTeam) => !normalizeName(leaderOf(sheetTeam)));
+  const choices = new Map<string, SheetTeam>();
+  for (const sheetTeam of sheetData.teams) {
+    const key = normalizeName(leaderOf(sheetTeam));
+    if (key && !choices.has(key)) choices.set(key, sheetTeam);
+  }
 
   const overrideValue = (team: Team): string => {
-    if (!(team.id in sheetData.overrides)) return AUTO;
-    const row = sheetData.overrides[team.id];
-    return row === null ? NONE : String(row);
+    const leader = sheetData.overrides[team.id];
+    if (leader === undefined) return AUTO;
+    return leader === null ? NONE : normalizeName(leader);
   };
 
   const change = (team: Team, selected: string) => {
-    const command: TeamOverride =
-      selected === AUTO
-        ? { teamId: team.id, mode: 'auto' }
-        : selected === NONE
-          ? { teamId: team.id, mode: 'none' }
-          : { teamId: team.id, mode: 'sheet', row: Number(selected) };
+    const choice = choices.get(selected);
+    const command: TeamOverride = choice
+      ? { teamId: team.id, mode: 'sheet', leader: leaderOf(choice) }
+      : { teamId: team.id, mode: selected === NONE ? 'none' : 'auto' };
     void run(() => nodecg.sendMessage('setTeamOverride', command));
   };
 
@@ -268,10 +287,21 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
         <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> 一致したチームも表示する
       </label>
       {error && <p className="error">{error}</p>}
-      {duplicates.length > 0 && (
+      {sameNames.length > 0 && (
         <p className="warning">
-          シートに同じチーム名の行があります: {duplicates.map((d) => `${d.name}(${d.rows.map((row) => `${row} 行目`).join('、')})`).join('、')}
-          。自動では先に出てくる行を使います。違う行を使うときは、下の表で行を指定してください。
+          シートに同じチーム名の行があります: {rowsText(sameNames)}
+          。自動では、start.gg に登録された選手名と多く重なる行を使います。違う行になったときは、下の表でリーダーの名前を選んでください。
+        </p>
+      )}
+      {sameLeaders.length > 0 && (
+        <p className="warning">
+          シートに同じリーダーの行があります: {rowsText(sameLeaders)}
+          。手動の指定では区別できないので、使わない行をシートから消して読み込み直してください。
+        </p>
+      )}
+      {withoutLeader.length > 0 && (
+        <p className="warning">
+          リーダーの名前が空の行は、手動では指定できません: {withoutLeader.map((t) => `${t.name}(${t.row} 行目)`).join('、')}
         </p>
       )}
       {visible.length > 0 && (
@@ -281,8 +311,8 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
               <th>start.gg のチーム名</th>
               <th>対応</th>
               <th>表示するチーム名</th>
-              <th>シートの行</th>
-              <th>シートの行を指定</th>
+              <th>シートのリーダー</th>
+              <th>リーダーを指定</th>
             </tr>
           </thead>
           <tbody>
@@ -294,14 +324,19 @@ function TeamMatching({ tournament, sheetData }: { tournament: Tournament; sheet
                   {team.name}
                   {isEdited(team) && <span className="muted">(手動で修正)</span>}
                 </td>
-                <td>{rowOf(team) === null ? <span className="muted">なし</span> : `${rowOf(team)} 行目`}</td>
+                <td>
+                  <MatchedRow sheetTeam={sheetTeamOf(team)} />
+                </td>
                 <td>
                   <select value={overrideValue(team)} onChange={(e) => change(team, e.target.value)}>
                     <option value={AUTO}>自動</option>
                     <option value={NONE}>対応なしにする</option>
-                    {sheetData.teams.map((sheetTeam) => (
-                      <option key={sheetTeam.row} value={sheetTeam.row}>
-                        {sheetTeam.row} 行目: {sheetTeam.name}
+                    {![AUTO, NONE].includes(overrideValue(team)) && !choices.has(overrideValue(team)) && (
+                      <option value={overrideValue(team)}>{sheetData.overrides[team.id]}(シートにありません)</option>
+                    )}
+                    {[...choices].map(([key, sheetTeam]) => (
+                      <option key={key} value={key}>
+                        {leaderOf(sheetTeam)}({sheetTeam.name})
                       </option>
                     ))}
                   </select>

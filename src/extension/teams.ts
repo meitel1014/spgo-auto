@@ -1,9 +1,11 @@
 import { settingsPatchSchema, teamOverrideSchema } from '../domain/settingsCommands';
 import { parseStartggUrl } from '../domain/startggUrl';
 import { applyTeamEdits, setTeamEdit, teamEditMessageSchema } from '../domain/teamEdits';
-import { applySheet } from '../domain/teamMatching';
+import { applySheet, overrideProblem } from '../domain/teamMatching';
 import { DEFAULT_SETTINGS, EMPTY_SHEET_DATA } from '../schemas';
 import type { Settings, SheetData, Tournament } from '../schemas';
+import { messageOf } from './errors';
+import { joinLatest } from './latest';
 import type { NodeCG } from './nodecg';
 import { loadSheetTeams } from './sheets';
 import type { StationStore } from './stations';
@@ -22,9 +24,8 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
   const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   const currentSettings = (): Settings => snapshot(settings.value ?? DEFAULT_SETTINGS);
   const currentSheet = (): SheetData => snapshot(sheetData.value ?? EMPTY_SHEET_DATA);
-  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-  const reload = async (): Promise<void> => {
+  const reload = joinLatest(async (isLatest) => {
     const { sheet } = currentSettings();
     if (!sheet.url.trim()) {
       sheetData.value = { ...currentSheet(), teams: [], columns: null, loadedAt: null, error: null };
@@ -32,14 +33,15 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     }
     try {
       const { teams, columns } = await loadSheetTeams(sheet);
+      if (!isLatest()) return;
       sheetData.value = { ...currentSheet(), teams, columns, loadedAt: Date.now(), error: null };
       log.info(`スプレッドシートから ${teams.length} チームを読み込み`);
     } catch (error) {
-      sheetData.value = { ...currentSheet(), error: messageOf(error) };
+      if (isLatest()) sheetData.value = { ...currentSheet(), error: messageOf(error) };
       log.error(`スプレッドシートの読み込みに失敗: ${messageOf(error)}`);
       throw error;
     }
-  };
+  });
 
   const apply = (base: Tournament): Tournament => {
     const { teams, overrides } = currentSheet();
@@ -69,8 +71,16 @@ export function setupTeams(nodecg: NodeCG, store: StationStore): TeamService {
     }
     const sheet = currentSheet();
     const command = parsed.data;
+    if (command.mode === 'sheet') {
+      const teams = Object.values(tournament.value?.teams ?? {});
+      const problem = overrideProblem(teams, sheet.teams, sheet.overrides, command.teamId, command.leader);
+      if (problem) {
+        if (ack && !ack.handled) ack(problem);
+        return;
+      }
+    }
     if (command.mode === 'auto') delete sheet.overrides[command.teamId];
-    else sheet.overrides[command.teamId] = command.mode === 'none' ? null : command.row;
+    else sheet.overrides[command.teamId] = command.mode === 'none' ? null : command.leader;
     sheetData.value = sheet;
     reapply();
     if (ack && !ack.handled) ack(null, null);

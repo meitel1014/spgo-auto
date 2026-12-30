@@ -1,39 +1,50 @@
 import type { SheetTeam } from '../schemas';
+import { PLAYER_SLOTS } from './teamEdits';
+import { normalizeName } from './teamMatching';
 
 const TEAM_HEADER = 'チーム名';
 const PLAYER_HEADER_PREFIX = 'プレイヤー名';
-const PLAYER_COUNT = 4;
 
 export type SheetColumns = { team: string; players: string[] };
 
-export function detectColumns(headers: string[]): SheetColumns {
-  const team = headers.find((header) => header.trim() === TEAM_HEADER);
-  if (!team) throw new Error(`見出しが「${TEAM_HEADER}」の列が見つかりません`);
-  const players = headers.filter((header) => header.trim().startsWith(PLAYER_HEADER_PREFIX)).slice(0, PLAYER_COUNT);
-  if (players.length < PLAYER_COUNT) {
-    throw new Error(`見出しが「${PLAYER_HEADER_PREFIX}」で始まる列が ${PLAYER_COUNT} つ必要です(${players.length} つ見つかりました)`);
+function detectColumns(headers: string[]): { team: number; players: number[] } {
+  const team = headers.indexOf(TEAM_HEADER);
+  if (team < 0) throw new Error(`見出しが「${TEAM_HEADER}」の列が見つかりません`);
+  const players = headers
+    .flatMap((header, index) => (header.startsWith(PLAYER_HEADER_PREFIX) ? [index] : []))
+    .slice(0, PLAYER_SLOTS);
+  if (players.length < PLAYER_SLOTS) {
+    throw new Error(`見出しが「${PLAYER_HEADER_PREFIX}」で始まる列が ${PLAYER_SLOTS} つ必要です(${players.length} つ見つかりました)`);
   }
+  const used = [team, ...players];
+  const ambiguous = headers.find((header, index) => !used.includes(index) && used.some((column) => headers[column] === header));
+  if (ambiguous) throw new Error(`見出しが「${ambiguous}」の列が 2 つ以上あります。使わない列の見出しを変えてください`);
   return { team, players };
 }
 
-export type SheetRow = { row: number; values: Record<string, string> };
-
-export function rowsToTeams(rows: SheetRow[], columns: SheetColumns): SheetTeam[] {
-  return rows
-    .map(({ row, values }) => ({
-      row,
-      name: (values[columns.team] ?? '').trim(),
-      players: columns.players.map((column) => (values[column] ?? '').trim()),
-    }))
-    .filter((team) => team.name !== '');
+export function readSheet(cells: string[][]): { teams: SheetTeam[]; columns: SheetColumns } {
+  const [headers = [], ...rows] = cells.map((row) => row.map((cell) => cell.trim()));
+  const { team, players } = detectColumns(headers);
+  return {
+    teams: rows
+      .map((row, index) => ({ row: index + 2, name: row[team] ?? '', players: players.map((column) => row[column] ?? '') }))
+      .filter(({ name }) => name !== ''),
+    columns: { team: headers[team], players: players.map((column) => headers[column]) },
+  };
 }
 
-export function duplicateNames(teams: SheetTeam[]): { name: string; rows: number[] }[] {
-  const rowsByName = new Map<string, number[]>();
+export function duplicateRows(
+  teams: SheetTeam[],
+  valueOf: (team: SheetTeam) => string,
+): { value: string; rows: number[] }[] {
+  const groups = new Map<string, { value: string; rows: number[] }>();
   for (const team of teams) {
-    rowsByName.set(team.name, [...(rowsByName.get(team.name) ?? []), team.row]);
+    const value = valueOf(team);
+    const key = normalizeName(value);
+    if (!key) continue;
+    const group = groups.get(key) ?? { value, rows: [] };
+    group.rows.push(team.row);
+    groups.set(key, group);
   }
-  return [...rowsByName]
-    .filter(([, rows]) => rows.length > 1)
-    .map(([name, rows]) => ({ name, rows }));
+  return [...groups.values()].filter(({ rows }) => rows.length > 1);
 }

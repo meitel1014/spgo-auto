@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SheetTeam } from '../schemas';
 import { makeBlock, makeTournament } from './testFixtures';
-import { applySheet, matchTeams, normalizeName, stripDecorations } from './teamMatching';
+import { applySheet, matchTeams, normalizeName, overrideProblem, stripDecorations } from './teamMatching';
 
 function team(id: string, name: string, players: string[] = []) {
   return { id, startggName: name, startggPlayers: players };
@@ -75,28 +75,85 @@ describe('matchTeams', () => {
     expect(results['2']).toEqual({ sheetIndex: 0, method: 'similar' });
   });
 
-  it('手動の指定を自動の対応づけより優先する', () => {
-    const results = matchTeams([team('1', 'Aチーム'), team('2', 'Bチーム')], sheets(['Aチーム'], ['Bチーム']), {
-      '1': 3,
+  it('同じ名前のチームが複数あるときは、選手名が多く重なる行を選ぶ', () => {
+    const same = sheets(['同じ名前', ['a', 'b', 'c', 'd']], ['同じ名前', ['e', 'f', 'g', 'h']]);
+    const teams = [team('1', '同じ名前', ['e', 'f', 'x', 'y']), team('2', '同じ名前', ['a', 'z', 'c', 'w'])];
+    expect(matchTeams(teams, same, {})).toEqual({
+      '1': { sheetIndex: 1, method: 'exact' },
+      '2': { sheetIndex: 0, method: 'exact' },
+    });
+  });
+
+  it('注記を除くと同じ名前になる行も、選手名が多く重なるほうを選ぶ', () => {
+    const same = sheets(['いか(東大)', ['a', 'b']], ['いか(京大)', ['c', 'd']]);
+    expect(matchTeams([team('1', 'いか', ['c', 'd'])], same, {})['1']).toEqual({ sheetIndex: 1, method: 'normalized' });
+  });
+
+  it('同じ名前の行を選手名で区別できなければ、先に出てくる行を使う', () => {
+    const same = sheets(['同じ名前', ['a']], ['同じ名前', ['z']]);
+    expect(matchTeams([team('1', '同じ名前')], same, {})['1']).toEqual({ sheetIndex: 0, method: 'exact' });
+  });
+});
+
+describe('手動の指定', () => {
+  it('リーダーの名前で指定した行を、自動の対応づけより優先する', () => {
+    const results = matchTeams([team('1', 'Aチーム'), team('2', 'Bチーム')], sheets(['Aチーム', ['あ']], ['Bチーム', ['い']]), {
+      '1': 'い',
     });
     expect(results['1']).toEqual({ sheetIndex: 1, method: 'manual' });
     expect(results['2']).toEqual({ sheetIndex: null, method: 'none' });
   });
 
-  it('同じチーム名の行が 2 つあっても、行番号で指定したほうを使う', () => {
-    const same = sheets(['同じ名前', ['a']], ['別のチーム'], ['同じ名前', ['z']]);
-    expect(matchTeams([team('1', '同じ名前')], same, {})['1']).toEqual({ sheetIndex: 0, method: 'exact' });
-    expect(matchTeams([team('1', '同じ名前')], same, { '1': 4 })['1']).toEqual({ sheetIndex: 2, method: 'manual' });
+  it('シートの行が増えたり並びが変わったりしても、同じリーダーの行を使い続ける', () => {
+    const before = sheets(['Aチーム', ['あ']], ['Bチーム', ['い']]);
+    const after = sheets(['Cチーム', ['う']], ['Bチーム', ['い']], ['Aチーム', ['あ']]);
+    const leaderRow = (rows: SheetTeam[]) => rows[matchTeams([team('1', 'Xチーム')], rows, { '1': 'い' })['1'].sheetIndex!].name;
+    expect([leaderRow(before), leaderRow(after)]).toEqual(['Bチーム', 'Bチーム']);
   });
 
-  it('手動で「対応なし」にできる', () => {
+  it('リーダーの名前は、全角と半角や空白の違いを吸収して比べる', () => {
+    const results = matchTeams([team('1', 'Xチーム')], sheets(['Aチーム', ['Ａｂ ']]), { '1': 'ab' });
+    expect(results['1']).toEqual({ sheetIndex: 0, method: 'manual' });
+  });
+
+  it('「対応なし」にできる', () => {
     const results = matchTeams([team('1', 'Aチーム')], sheets(['Aチーム']), { '1': null });
     expect(results['1']).toEqual({ sheetIndex: null, method: 'manual' });
   });
 
-  it('手動で指定した行がシートからなくなったら、自動の対応づけに戻る', () => {
-    const results = matchTeams([team('1', 'Aチーム')], sheets(['Aチーム']), { '1': 99 });
+  it('指定したリーダーがシートからいなくなったら、自動の対応づけに戻る', () => {
+    const results = matchTeams([team('1', 'Aチーム')], sheets(['Aチーム', ['あ']]), { '1': 'いない人' });
     expect(results['1']).toEqual({ sheetIndex: 0, method: 'exact' });
+  });
+
+  it('空の名前の指定は、リーダーが空欄の行に当てはめない', () => {
+    const results = matchTeams([team('1', 'Xチーム')], sheets(['Aチーム', ['']]), { '1': '' });
+    expect(results['1']).toEqual({ sheetIndex: null, method: 'none' });
+  });
+});
+
+describe('overrideProblem', () => {
+  const teams = [team('1', 'Aチーム'), team('2', 'Bチーム')];
+  const rows = sheets(['Aチーム', ['あ']], ['Bチーム', ['い']]);
+
+  it('シートにいるリーダーで、ほかのチームが使っていなければ指定できる', () => {
+    expect(overrideProblem(teams, rows, {}, '1', 'い')).toBeNull();
+  });
+
+  it('同じチームへの指定のやり直しは妨げない', () => {
+    expect(overrideProblem(teams, rows, { '1': 'い' }, '1', 'い')).toBeNull();
+  });
+
+  it('ほかのチームに指定済みのリーダーは、そのチーム名を挙げて断る', () => {
+    expect(overrideProblem(teams, rows, { '2': 'い' }, '1', 'い')).toContain('Bチーム');
+  });
+
+  it('いまの大会にいないチームの古い指定は、妨げにならない', () => {
+    expect(overrideProblem(teams, rows, { '前の大会': 'い' }, '1', 'い')).toBeNull();
+  });
+
+  it('シートにいないリーダーは断る', () => {
+    expect(overrideProblem(teams, rows, {}, '1', 'いない人')).toContain('いない人');
   });
 });
 
@@ -116,6 +173,12 @@ describe('applySheet', () => {
   it('対応づかないチームは start.gg の名前とゲーマータグのままにする', () => {
     const applied = applySheet(tournament, [], {});
     expect(applied.teams['b-2']).toMatchObject({ name: 'チームb-2', players: tournament.teams['b-2'].startggPlayers, match: 'none' });
+  });
+
+  it('start.gg に 5 人以上が登録されていても、表示する選手は先頭の 4 人にする', () => {
+    const [first] = Object.values(tournament.teams);
+    const crowded = { ...tournament, teams: { [first.id]: { ...first, startggPlayers: ['1', '2', '3', '4', '5'] } } };
+    expect(applySheet(crowded, [], {}).teams[first.id]).toMatchObject({ players: ['1', '2', '3', '4'], startggPlayers: ['1', '2', '3', '4', '5'] });
   });
 
   it('シートを読み直すと、前回の結果ではなく start.gg の名前から対応づけ直す', () => {

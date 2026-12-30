@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JWT } from 'google-auth-library';
 import { GoogleSpreadsheet } from 'google-spreadsheet';
-import { detectColumns, rowsToTeams, type SheetColumns } from '../domain/sheetColumns';
+import { readSheet, type SheetColumns } from '../domain/sheetColumns';
 import type { SheetTeam } from '../schemas';
 
 const CREDENTIALS_DIR = path.resolve(process.cwd(), 'data/credentials');
@@ -40,12 +40,7 @@ export async function loadSheetTeams(ref: {
     const available = Object.keys(doc.sheetsByTitle).join(' / ') || '(なし)';
     throw new Error(`シート「${title}」が見つかりません。利用可能なシート: ${available}`);
   }
-  const rows = await sheet.getRows();
-  const headers = sheet.headerValues ?? [];
-  const columns = detectColumns(headers);
-  const records = rows.map((row) => ({
-    row: row.rowNumber,
-    values: Object.fromEntries([columns.team, ...columns.players].map((header) => [header, String(row.get(header) ?? '')])),
-  }));
-  return { teams: rowsToTeams(records, columns), columns };
+  // getRows は、使わない列でも見出しが重複していると例外を投げる
+  const cells: string[][] | undefined = await sheet.getCellsInRange(`A1:${sheet.lastColumnLetter}${sheet.rowCount}`);
+  return readSheet(cells ?? []);
 }
