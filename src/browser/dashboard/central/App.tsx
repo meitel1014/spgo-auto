@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNow } from '@/browser/hooks/useNow';
+import { useRemainingSeconds } from '@/browser/hooks/useRemainingSeconds';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { finalsGroups } from '@/domain/finals';
 import { streamStations } from '@/domain/stationNumbers';
@@ -166,6 +166,11 @@ function WaveSection(props: {
   );
 }
 
+function Countdown({ advanceAt }: { advanceAt: number | null | undefined }) {
+  const remaining = useRemainingSeconds(advanceAt);
+  return remaining === null ? null : <>あと {remaining} 秒</>;
+}
+
 function LatestLog({ entry }: { entry: LogEntry | undefined }) {
   if (!entry) return null;
   return (
@@ -187,7 +192,6 @@ function StationList(props: {
   const { stationNumbers, tournament, plan, stations, finalSets, winTarget } = props;
   const stationLogs = useReplicant('stationLogs');
   const graphicStatus = useReplicant('graphicStatus');
-  const now = useNow(true);
 
   return (
     <section className="section">
@@ -213,7 +217,6 @@ function StationList(props: {
             const view = resolveStationView(state, tournament, winTarget, finalSets);
             const connected = graphicStatus?.[key] ?? false;
             const logs = stationLogs?.[key] ?? [];
-            const remaining = state?.advanceAt ? Math.max(0, Math.ceil((state.advanceAt - now) / 1000)) : null;
             return (
               <tr key={n}>
                 <td className="number">{n}</td>
@@ -225,7 +228,9 @@ function StationList(props: {
                 <td>{view?.blockName ?? view?.label ?? ''}</td>
                 <td>{view ? `${view.alpha.team.name} 対 ${view.bravo.team.name}` : <span className="muted">カードなし</span>}</td>
                 <td className="number">{view ? `${view.alpha.wins}-${view.bravo.wins}` : ''}</td>
-                <td className="number">{remaining !== null ? `あと ${remaining} 秒` : ''}</td>
+                <td className="number">
+                  <Countdown advanceAt={state?.advanceAt} />
+                </td>
                 <td>
                   <LatestLog entry={logs.filter((entry) => entry.source === 'detection').at(-1)} />
                 </td>

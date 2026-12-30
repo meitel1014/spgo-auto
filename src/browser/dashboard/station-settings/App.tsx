@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNow } from '@/browser/hooks/useNow';
+import { useRemainingSeconds } from '@/browser/hooks/useRemainingSeconds';
 import { useReplicant } from '@/browser/hooks/useReplicant';
 import { graphicUrl, loginKey } from '@/browser/utils/graphicUrl';
 import { stationParam } from '@/browser/utils/stationParam';
@@ -158,7 +158,7 @@ function StationPanel({ station, source }: { station: number; source: StationCom
   const winTarget = winTargetOf(settings ?? DEFAULT_SETTINGS);
   const finals = useReplicant('finals');
   const view = resolveStationView(state, tournament, winTarget, finals?.sets);
-  const now = useNow(Boolean(state?.advanceAt));
+  const remaining = useRemainingSeconds(state?.advanceAt);
 
   const shownCard = view && [view.cardKey, view.alpha.team.id, view.bravo.team.id].join();
   if (shownCard !== lastCard) {
@@ -178,7 +178,6 @@ function StationPanel({ station, source }: { station: number; source: StationCom
 
   const block = tournament.blocks.find((b) => b.id === state.blockId);
   const teams = Object.values(tournament.teams);
-  const remaining = state.advanceAt ? Math.max(0, Math.ceil((state.advanceAt - now) / 1000)) : null;
   const canPrev = state.cursor > 0 || (state.sequence.length > 0 && state.current !== state.sequence[0]);
   const canNext = state.current !== null || state.cursor < state.sequence.length;
 
