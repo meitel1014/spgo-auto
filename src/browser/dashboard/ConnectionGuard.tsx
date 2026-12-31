@@ -7,7 +7,7 @@ export function ConnectionGuard({ children }: { children: ReactNode }) {
   const connected = useConnected();
 
   useEffect(() => {
-    // 字形はサーバーから必要な分だけ届くので、切断してからでは読み込めない
+    // 字形は Google Fonts から必要な分だけ届くので、回線ごと切れてからでは読み込めない
     void document.fonts.load("700 1em 'Noto Sans JP'", OFFLINE_MESSAGE);
   }, []);
 

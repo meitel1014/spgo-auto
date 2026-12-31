@@ -1,5 +1,3 @@
-import '@fontsource/noto-sans-jp/400.css';
-import '@fontsource/noto-sans-jp/700.css';
 import '@/browser/global.css';
 import '../dashboard.css';
 import './style.css';
