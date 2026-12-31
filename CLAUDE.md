@@ -22,7 +22,9 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 - 勝利数はカードのチーム順で持つ。アルファ・ブラボーの入れ替えは `swapped` フラグで表し、勝利数の配列は動かさない。
 - WAVE の「反映済み」は保存しない。割り当てと Station の `blockId` を比べて毎回求める(`isReflected`、`currentWaves`)。
 - 表示するチーム名と選手名は、`applySheet` が start.gg の値(`startggName`、`startggPlayers`)とシートから毎回作り直し、その上に `applyTeamEdits` が手動の修正(`teamEdits`)を重ねる。表示を変えるときは、対応づけの規則(`matchTeams`)、「設定」の手動指定、手動の修正のどれかを変える。手動指定(`sheetData.overrides`)はシートの行番号ではなくリーダーの名前(`players[0]`)で持つ。
+- WAVE の名前は入力されたもの(`name`)だけを保存する。`name` がなければ、`waveName` と `finalsTabs` が `label` から自動の名前を作る。
 - 決勝トーナメントの試合は `finals` レプリカントに持つ。Station への割り振りは start.gg のステーション番号(百の位が WAVE、下 2 桁が Station)から決め、ラウンドごとのまとまりは `finalsGroups` が作る。カードはブロックを持たず、キーは `finals:` で始まる。画面で選び直した割り振りは `finalsOverrides` に持ち、`effectiveSets` が start.gg の割り振りに重ねる。まとまりの ID は start.gg のフェーズの ID を含むので、別の大会で選び直した割り振りは混ざらない。
+- 決勝トーナメントに手で追加した WAVE は `finalsWaves` に持ち、start.gg から作る `finalsGroups` とは分ける。画面と拡張は、この 2 つをまとめた `FinalsTab` を使い、Station に入る試合を `tabSets` で求める。別の大会を取得したとき(`isSameTournament` が偽のとき)は、拡張が `finalsWaves` を空にする。
 - start.gg とシートの取得は複数の画面から重ねて始まることがある。結果を保存する前に、あとから始まった取得に追い越されていないかを `src/extension/latest.ts` で確かめる。
 - OBS の検出は `POST /api/stations/<Station 番号>/result` で受ける。Station ごとのトークン(`X-Station-Token` ヘッダー)で認証し、トークンはサーバーが起動時に `data/station-tokens.json` へ生成する。`pnpm simulate` がこのエンドポイントに模擬送信する。
 
