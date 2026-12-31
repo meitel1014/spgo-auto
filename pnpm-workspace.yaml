@@ -1,7 +1,10 @@
-onlyBuiltDependencies:
-  - '@parcel/watcher'
-  - '@swc/core'
-  - '@vaadin/vaadin-usage-statistics'
-  - better-sqlite3
-  - esbuild
-  - msgpackr-extract
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+  '@vaadin/vaadin-usage-statistics': true
+  better-sqlite3: true
+  esbuild: true
+  msgpackr-extract: true
+# NodeCGが依存する soundjs を正しく読み込むための設定
+publicHoistPattern:
+  - '*soundjs*'
