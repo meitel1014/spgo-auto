@@ -5,7 +5,7 @@ import nodecg from './vite-plugin-nodecg.mts';
 import { nodecgSchemas } from './vite-plugin-nodecg-schemas.mts';
 import rollupEsbuild from 'rollup-plugin-esbuild';
 import rollupExternals from 'rollup-plugin-node-externals';
-import { BUNDLE_NAME } from './bundleName';
+import { BUNDLE_NAME } from './bundleName.mts';
 
 export default defineConfig({
   server: {
@@ -14,7 +14,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   plugins: [

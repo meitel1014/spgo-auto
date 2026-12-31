@@ -214,7 +214,7 @@ export default async ({
         base: command === 'serve' ? `/bundles/${bundleName}` : `/bundles/${bundleName}/shared/dist`,
         server: { host, port, origin },
         build: {
-          rollupOptions: {
+          rolldownOptions: {
             input: [...graphicsInputs, ...dashboardInputs],
           },
           manifest: true,
