@@ -9,7 +9,7 @@ export const logEntrySchema = z.object({
   ignored: z.boolean().optional(),
 });
 
-export const stationLogsSchema = z.record(z.array(logEntrySchema)).default({});
+export const stationLogsSchema = z.record(z.string(), z.array(logEntrySchema)).default({});
 
 export type LogSource = z.infer<typeof logSourceSchema>;
 export type LogEntry = z.infer<typeof logEntrySchema>;

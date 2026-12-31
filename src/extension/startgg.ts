@@ -125,7 +125,7 @@ async function request<T>(
   token: string,
   query: string,
   variables: object,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
 ): Promise<T> {
   const response = await fetch(ENDPOINT, {
     method: 'POST',

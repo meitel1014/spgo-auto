@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const waveSchema = z.object({
   label: z.string(),
   name: z.string().optional(),
-  assignments: z.record(z.string().nullable()),
+  assignments: z.record(z.string(), z.string().nullable()),
 });
 
 export const wavePlanSchema = z.object({ waves: z.array(waveSchema) }).default({ waves: [] });

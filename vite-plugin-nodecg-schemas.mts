@@ -1,4 +1,4 @@
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import type { Plugin } from 'vite';
 import fs from 'fs/promises';
 import path from 'path';
@@ -41,9 +41,12 @@ async function generateSchemas() {
 
         try {
           // ZodスキーマをJSON Schemaに変換
-          const jsonSchema = zodToJsonSchema(schema as any, {
-            target: 'jsonSchema7',
-            $refStrategy: 'none',
+          const jsonSchema = z.toJSONSchema(schema as z.ZodType, {
+            target: 'draft-7',
+            io: 'input',
+            override: ({ jsonSchema }) => {
+              if (jsonSchema.properties) jsonSchema.additionalProperties = false;
+            },
           });
 
           console.log(`[nodecg-schemas] Generated JSON Schema:`, JSON.stringify(jsonSchema, null, 2));

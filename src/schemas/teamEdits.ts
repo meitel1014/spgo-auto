@@ -5,7 +5,7 @@ export const teamEditSchema = z.object({
   players: z.array(z.string().nullable()),
 });
 
-export const teamEditsSchema = z.record(teamEditSchema).default({});
+export const teamEditsSchema = z.record(z.string(), teamEditSchema).default({});
 
 export type TeamEdit = z.infer<typeof teamEditSchema>;
 export type TeamEdits = z.infer<typeof teamEditsSchema>;

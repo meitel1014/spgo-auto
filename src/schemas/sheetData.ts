@@ -20,7 +20,7 @@ export const sheetDataSchema = z
     loadedAt: z.number().nullable(),
     columns: z.object({ team: z.string(), players: z.array(z.string()) }).nullable(),
     error: z.string().nullable(),
-    overrides: z.record(z.string().nullable()),
+    overrides: z.record(z.string(), z.string().nullable()),
   })
   .default(EMPTY_SHEET_DATA);
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Team } from '../schemas';
 import { PLAYER_SLOTS } from './teamEdits';
 
-type Schema<T> = z.ZodType<T, z.ZodTypeDef, unknown>;
+type Schema<T> = z.ZodType<T>;
 
 const withoutNulls = <T>(items: (T | null)[] | null | undefined): T[] =>
   (items ?? []).flatMap((item) => (item === null ? [] : [item]));

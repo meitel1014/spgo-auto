@@ -30,7 +30,7 @@ export const blockSchema = z.object({
 
 export const tournamentSchema = z
   .object({
-    teams: z.record(teamSchema),
+    teams: z.record(z.string(), teamSchema),
     blocks: z.array(blockSchema),
     fetchedAt: z.number().nullable(),
   })
