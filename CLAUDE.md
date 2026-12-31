@@ -11,6 +11,8 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 - コメント: コードは名前と構造で意図を伝える。コメントは、コードから読み取れない理由があるときだけ 1 行で書く。
 - ドキュメント: 書いたら yomiyasu スキルを適用する。適用は Opus のサブエージェントに任せる。
 - 表記: 画面と文書では「Station」「WAVE」「ブラウザソース」と書く。タブ名は「各Station設定」とする。Station と番号の間には半角空白を入れる(「Station 1」)。
+- 依存の更新: TypeScript は 6.0 系、Rollup は 4 系に留める。typescript-eslint と Rollup のプラグインが、それより新しいメジャーバージョンに対応していない(2026-12 時点)。
+- フォント: Noto Sans JP を使う。グラフィックはフォントを同梱し(`@fontsource/noto-sans-jp`)、ダッシュボードは Google Fonts から読み込む(`dashboard.css`)。
 - git の管理外: `plan.md`、`docs/`、`cfg/`、`data/credentials/`、`data/station-tokens.json`、`obs/assets/`(旗の参照画像)、OBS のシーンコレクション(ひな型、例、生成物)。
 
 ## 状態の持ち方
@@ -36,7 +38,7 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 - NodeCG はダッシュボードのタブを題名の文字順に並べ、`package.json` の `dashboardPanels` の順番は使わない。そのため、題名の先頭に付けた半角空白の数で並びを決めている(多いほど左)。空白は画面に出ない。
 - ビルドし直したら NodeCG を再起動する。ダッシュボードの HTML は起動時に読み込まれ、古いファイル名を参照し続ける。
 - `src/schemas/index.ts` から `Schema` で終わる名前で export するのは、レプリカントのスキーマだけ。ビルドがその名前で `schemas/*.json` を生成し、NodeCG が同名のレプリカントに適用する。
-- 保存済みの値がスキーマに合わないと、NodeCG は既定値で置き換える。スキーマを変えるときは、動いている Station の状態が消えることを前提にする。
+- 保存済みの値がスキーマに合わないと、NodeCG は既定値で置き換える。スキーマを変えるときは、動いている Station の状態が消えることを前提にする。Zod を更新したときは、生成される `schemas/*.json` の意味が変わっていないことを確かめる。
 - バンドル設定(`cfg/spgo-auto.json`)は全ブラウザーに配信される。秘密の値は環境変数か `data/credentials/` に置く。
 - `pnpm dev` の画面は同じ PC のブラウザーでしか開けない。ほかの PC や OBS から確かめるときは `pnpm build` と `pnpm start` を使う。
 - WSL2 では操作のたびにサーバーが 0.3〜0.9 秒止まる。NodeCG がレプリカントを SQLite に同期保存し、WSL2 のディスクではコミット 1 回に約 0.2 秒かかるため。コードの問題ではない。この PC では `pnpm start:mem` で起動する。このコマンドはデータベースをメモリ上に置くので往復が 3 ミリ秒になり、終了時に `db` をディスクのものへ戻す。メモリ上の内容は WSL の終了で消える。

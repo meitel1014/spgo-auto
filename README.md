@@ -12,8 +12,18 @@ SplashGo!(スプラトゥーンの大会)の予選で、配信 Station ごとの
 
 ## 必要なもの
 
-- Node.js 22 以降
-- pnpm 10。使うバージョンは `package.json` で固定してあり、pnpm 11 以降で実行しても固定したバージョンに切り替わります
+- Node.js 24 以降(24 と 26 で動作を確かめています)
+- pnpm 12。使うバージョンは `package.json` で固定してあり、ほかのバージョンの pnpm で実行しても固定したバージョンに切り替わります
+- git。クローンのほか、NodeCG の起動にも使います
+
+Amazon Linux 2023 では次のコマンドでそろいます。C++ のコンパイラーは要りません。
+
+```sh
+sudo dnf install git nodejs26 nodejs26-npm
+sudo npm install -g pnpm
+```
+
+`nodejs26` が見つからないときは、`sudo dnf upgrade --releasever=latest` で OS を最新にしてから入れます。pnpm を入れるときにインストールスクリプトの警告(`allowScripts`)が出ますが、そのままで動きます。
 
 ## セットアップ
 
@@ -66,6 +76,8 @@ Station は 2 つで 1 ブロックを担当し、そのうち奇数番号の St
 | 各Station設定 | 各 Station の PC と中央管理 PC | カードの変更、チーム名とプレイヤー名の修正、勝利数の +1/−1、アルファ・ブラボーの入れ替え、前後の試合への移動、OBS に載せるグラフィックの URL のコピー |
 | 中央管理 | 中央管理 PC | 予選と決勝トーナメントの WAVE の追加、Station への割り当て、WAVE とラウンドの開始、すべての Station の状態の一覧 |
 | 設定 | 中央管理 PC | 先取数、秒数、消化順、start.gg の URL の指定、start.gg からの取得、スプレッドシートの指定、チーム名の対応づけ、勝利数のリセット |
+
+ダッシュボードのフォントは Google Fonts から読み込みます。読み込めないときは PC に入っているフォントで表示します。
 
 各 Station の PC ではその Station だけを表示する URL を開きます(OBS の配布物にショートカットが入っています)。
 
