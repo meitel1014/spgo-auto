@@ -20,15 +20,15 @@
     "compatibleRange": "^2.0.0",
     "dashboardPanels": [
       {
-        "name": "central",
-        "title": "中央管理",
-        "file": "central.html",
+        "name": "station-settings",
+        "title": "  各Station設定",
+        "file": "station-settings.html",
         "fullbleed": true
       },
       {
-        "name": "station-settings",
-        "title": "各Station設定",
-        "file": "station-settings.html",
+        "name": "central",
+        "title": " 中央管理",
+        "file": "central.html",
         "fullbleed": true
       },
       {
